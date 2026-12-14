@@ -1,11 +1,15 @@
 # Features
 
-Work on one feature at a time. New features discovered during a session go into the backlog.
+Work on one feature at a time, in the order listed. New features discovered during a session
+go into Phase 2 (or into Phase 1 only if the goal can't be met without them).
 
-Status: `[ ]` todo · `[~]` in progress · `[x]` done · **(prod)** = required before exposing
-gatekeeper publicly
+Status: `[ ]` todo · `[~]` in progress · `[x]` done
 
-## Backlog
+## Phase 1 — login, users and access to applications
+
+The goal: users log in to the owner's apps through gatekeeper, and an admin manages users and
+their access to each application. **Phase 1 ends with gatekeeper deployed publicly**, so it
+also holds everything required before exposing it (security and the deployment guide).
 
 - [x] **Project setup:** Gradle build (Java 25, Spring Boot 4.2, version catalog), base
       package `com.shk.gatekeeper` with the layer packages, `CLAUDE.md`, `INTEGRATION.md`
@@ -53,20 +57,21 @@ gatekeeper publicly
       and its `ADMIN` grant on `gatekeeper`. Once the "Admin API — create and edit users"
       feature adds `password_change_required`, the script sets it to `true` for this admin,
       so the hash in the repository is useless after the first login.
-- [ ] **Own API protection and "me":** `/api/v1/**` as a resource server that accepts only
-      tokens with `aud = gatekeeper`; `CurrentUser` from `sub`. Endpoints: `GET /me`,
-      `PUT /me` (name, with version), `PUT /me/password` (current + new password). 401 without
-      token, 403 without the needed role (Problem Details with codes).
+- [ ] **Own API protection:** `/api/v1/**` as a resource server that accepts only tokens with
+      `aud = gatekeeper`; `CurrentUser` from `sub` (also replaces the `system` auditor). 401
+      without token, 403 without the needed role (Problem Details with codes).
 - [ ] **Admin API — users:** for `ADMIN` on `gatekeeper`: list users (paged; filters `name`,
       `email`, `active`, `hasAccess` to find users waiting for access), get, deactivate /
       reactivate (`PATCH /users/{id}/active`, soft delete). An admin can't deactivate
       themselves.
 - [ ] **Admin API — create and edit users:** for `ADMIN` on `gatekeeper`: create a user
-      (email, name and a temporary password; the new user has no access until granted) and
-      edit a user's name and email (with version; email unique, stored lower case). A user
-      created with a temporary password must change it at the next login before continuing
-      (a "change password" page in the login flow; a `password_change_required` column on
-      `user_account`). The temporary password is never returned or logged.
+      (email, name and a temporary password; the new user has no access until granted), edit
+      a user's name and email (with version; email unique, stored lower case), and **reset a
+      user's password** (a new temporary password; this is how forgotten passwords are
+      handled in Phase 1). A user with a temporary password must change it at the next login
+      before continuing (a "change password" page in the login flow; a
+      `password_change_required` column on `user_account`). Temporary passwords are never
+      returned or logged.
       To decide: the admin types the temporary password (same 12–128 policy) or gatekeeper
       generates it; whether it expires.
 - [ ] **Admin API — applications and clients:** CRUD of applications (code fixed after
@@ -88,12 +93,10 @@ gatekeeper publicly
       validates `iss`/`aud` and reads `sub` and `roles`, error codes). Register `mybudget` and
       its clients. (The mybudget side — resource server, `CurrentUser` from `sub` — is a
       mybudget feature.)
-- [ ] **Login protection (prod):** limit failed logins per email and per IP (temporary
-      lockout), log and count failed logins (Prometheus metric), same timing for unknown and
-      known emails.
-- [ ] **Password reset (prod):** "forgot password" by email with a single-use, short-lived
-      link. Needs an email sender (to decide: SMTP provider).
-- [ ] **README and deployment guide (prod):** a `README.md` with what the project is, how to
+- [ ] **Login protection:** limit failed logins per email and per IP (temporary lockout), log
+      and count failed logins (Prometheus metric), same timing for unknown and known emails.
+      Required before exposing gatekeeper publicly.
+- [ ] **README and deployment guide:** a `README.md` with what the project is, how to
       run it locally, and **every step and setting needed to deploy it**, so no property or
       configuration is forgotten. Every feature that adds something a deployment needs adds
       it to this checklist. So far:
@@ -116,14 +119,24 @@ gatekeeper publicly
         password manager and is changed at the first login.
       - Management port `8091` never public; never activate the `local` profile.
       - JSON logs: `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`.
-      - Don't expose gatekeeper publicly before every **(prod)** feature is done.
+      - Don't expose gatekeeper publicly before every Phase 1 feature is done.
       To decide: how settings are provided (an external `application.properties`, Spring's
       environment variables, …), together with the deployment target.
-- [ ] **Email verification:** a new user confirms their email before an admin can grant access.
 - [ ] **Admin UI:** a small web app in its own repository (a client of the `gatekeeper`
-      application, logging in through gatekeeper's login page) for the admin API: users,
-      grants and roles, applications and clients. Until then the admin API is used from
-      Postman with the authorization code flow.
+        application, logging in through gatekeeper's login page) for the admin API: users,
+        grants and roles, applications and clients. Until then the admin API is used from
+        Postman with the authorization code flow.
+
+## Phase 2 — extras
+
+Not needed for the goal; done after gatekeeper is live, in any order the owner chooses.
+
+- [ ] **"Me" endpoints:** `GET /me`, `PUT /me` (name, with version), `PUT /me/password`
+      (current + new password), for any user with a valid token.
+- [ ] **Password reset by email:** "forgot password" by email with a single-use, short-lived
+      link (self-service; in Phase 1 an admin resets the password). Needs an email sender
+      (to decide: SMTP provider).
+- [ ] **Email verification:** a new user confirms their email before an admin can grant access.
 - [ ] **Audit log:** who granted, revoked, deactivated, when (admin actions), stored and
       queryable.
 - [ ] **Service-to-service tokens:** client credentials grant for backends that call other

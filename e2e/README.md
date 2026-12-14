@@ -1,0 +1,42 @@
+# Browser checks (e2e)
+
+Small Playwright scripts that drive gatekeeper's pages and its OAuth2 login flow in a real
+browser, against the app running locally. They are the "browser check" of the finishing steps
+in `CLAUDE.md`; they don't replace unit tests (the "Integration tests" feature will add
+automated ones).
+
+| Script | What it checks |
+|---|---|
+| `block-check.mjs` | The browser can't reach any host but `localhost` (needs no gatekeeper). |
+| `pages.mjs` | Signup, login and logout pages: errors, kept values, no user enumeration, mobile layout. |
+| `flow.mjs` | Authorization code + PKCE with the local `postman` client: tokens and their claims, signatures against JWKS, `userinfo`, code reuse, wrong PKCE verifier, roles after a grant, logout. |
+
+## Running
+
+Needs Node 22+, the Docker database (`docker compose up -d`) and gatekeeper running with the
+`local` profile (`./gradlew bootRun`).
+
+```bash
+cd e2e
+npm ci                          # once
+npx playwright install chromium # once: Playwright's own Chromium
+npm run all                     # or: npm run pages / npm run flow / npm run block-check
+```
+
+Each line prints `OK` or `FAIL`; the exit code is 1 if anything failed. Screenshots go to
+`e2e/screenshots/` (ignored by git).
+
+## Rules
+
+- **Own browser only:** a fresh Playwright Chromium with no profile, never the owner's
+  browser, cookies or sign-ins.
+- **Nothing leaves the machine:** the browser starts with
+  `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost` (`launchBrowser()` in
+  `common.mjs`), so redirects to an app's real callback (e.g. Postman's, carrying an
+  authorization code) fail before anything is sent. Playwright's request interception does
+  **not** apply to redirect hops: never rely on it to block them. The code is read from the
+  `request` event, which still fires.
+- **Test data cleans itself up:** test users' emails end with `e2e@example.com`; each script
+  deletes them (with their grants and authorizations) before and after running.
+- The scripts change the local database directly through `docker compose exec` (e.g. to add a
+  grant until the admin API exists). Never point them at anything but the local database.

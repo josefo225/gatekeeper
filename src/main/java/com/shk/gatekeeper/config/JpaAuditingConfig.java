@@ -17,7 +17,7 @@ public class JpaAuditingConfig {
 
 	// TEMPORARY: there is no authenticated user yet, so every change is written as "system".
 	// Replace with the acting user's id from CurrentUser (or "system" when there is none) in
-	// the "Own API protection and me" feature.
+	// the "Own API protection" feature.
 	static final String SYSTEM_AUDITOR = "system";
 
 	/** The user written to {@code updated_by}. */
