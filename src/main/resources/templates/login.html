@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Log in · gatekeeper</title>
+	<link rel="stylesheet" th:href="@{/css/gatekeeper.css}">
+</head>
+<body>
+<main class="card">
+	<h1>Log in</h1>
+
+	<!-- One message for every failure (unknown email, wrong password, inactive user):
+	     the page never reveals whether an email has an account. -->
+	<p class="message error" th:if="${param.error}">Invalid email or password.</p>
+	<p class="message" th:if="${param.signup}">Account created. You can now log in.</p>
+	<p class="message" th:if="${param.logout}">You have been logged out.</p>
+
+	<!-- th:action adds the CSRF token. Spring Security handles this POST. -->
+	<form th:action="@{/login}" method="post">
+		<label for="email">Email</label>
+		<input id="email" name="email" type="email" autocomplete="username" required autofocus>
+
+		<label for="password">Password</label>
+		<input id="password" name="password" type="password" autocomplete="current-password" required>
+
+		<button type="submit">Log in</button>
+	</form>
+
+	<p class="footer">No account yet? <a th:href="@{/signup}">Sign up</a></p>
+</main>
+</body>
+</html>

@@ -81,9 +81,14 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
 - **Signup:** open on the signup page, but a new user has **no access** to any app until an
   admin grants it. Logging in to an app without access shows a "waiting for access" page,
   not an error. The admin API can list users without access to approve them.
-- **First admin:** at startup, if no user has `ADMIN` on `gatekeeper`, one is created from the
-  environment variables `GATEKEEPER_ADMIN_EMAIL` and `GATEKEEPER_ADMIN_PASSWORD` (startup
-  fails if they are missing in that case).
+- **First admin:** created by `sql/script.sql` (initial data), with its `ADMIN` grant on
+  `gatekeeper`; no startup code and no environment variables (the owner's choice). The hash
+  in the repository can be attacked offline by guessing, so three rules apply:
+  1. The password is **long and random** (20+ characters, generated, kept only in the owner's
+     password manager), never a human-chosen one. The script holds only its bcrypt hash.
+  2. The admin **must change the password at the first login** (`password_change_required =
+     true` in the script, once that column exists).
+  3. A **generic email** (`admin@gatekeeper.local`), never personal data in the repository.
 - **App-specific data stays in each app** (e.g. mybudget's base currency). gatekeeper only
   knows identity and access.
 
@@ -118,7 +123,15 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
 - **Never log** passwords, tokens (access, refresh, ID), authorization codes, PKCE verifiers,
   client secrets, the `Authorization` header or cookies — not even at DEBUG.
 - Login and signup errors don't reveal whether an email exists (no user enumeration): same
-  message for "unknown email" and "wrong password".
+  message for "unknown email", "wrong password" and "inactive user". Signing up with an email
+  that already has an account shows the same "Account created" message and creates nothing
+  (logged without the email).
+- **The logged-in user's name is their id, not their email:** `UserService.loadUserByUsername`
+  looks the user up by email but returns the id as the username, so `authentication.getName()`
+  (and the tokens' `sub`) is always the user id.
+- Server-rendered pages keep CSRF protection on (Thymeleaf's `th:action` adds the token) and
+  show user-typed values only through Thymeleaf's escaping (`th:text`, `th:field`), never
+  `th:utext`. Password fields are never filled back in.
 - Emails are compared case-insensitively (stored lower case).
 - CORS: only the configured app origins (`gatekeeper.cors.allowed-origins`), needed for the
   browser's token exchange.

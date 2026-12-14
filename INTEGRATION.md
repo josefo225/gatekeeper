@@ -18,6 +18,16 @@ This guide grows with each feature. Sections marked *(coming)* are not available
   with an error as a reference for support: it finds the request in the server logs.
 - **Monitoring** runs on its own port (`8091` locally) and is never public.
 
+## Accounts
+
+- **Users sign up and log in on gatekeeper's own pages** (`/signup`, `/login`). Apps never
+  show a login or signup form and never receive a password: they send the user to gatekeeper
+  (see *Login flow*) and get tokens back.
+- A new account has **no access to any app** until an admin grants it.
+- The **user id** (a UUID) is what identifies a user in every app; it's the tokens' `sub`.
+  Emails can change, so apps must never use the email as the user's key.
+- The pages are English only and show no app branding.
+
 ## Registering an app *(coming)*
 
 ## Login flow (React and Capacitor) *(coming)*

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>gatekeeper</title>
+	<link rel="stylesheet" th:href="@{/css/gatekeeper.css}">
+</head>
+<body>
+<!-- TEMPORARY: replaced in the "Authorization server" feature, when users always arrive from
+     an app and go back to it after logging in. -->
+<main class="card">
+	<h1>You are logged in</h1>
+	<p>You can close this page and go back to your app.</p>
+
+	<!-- Spring Security's default logout (POST /logout with the CSRF token). -->
+	<form th:action="@{/logout}" method="post">
+		<button type="submit">Log out</button>
+	</form>
+</main>
+</body>
+</html>

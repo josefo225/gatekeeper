@@ -19,13 +19,13 @@ gatekeeper publicly
       and monitoring (actuator on `8091`, Prometheus, build info, health details locally).
       Postman collection and `curl.md` skeletons. Unit tests. CORS comes with the
       authorization server.
-- [~] **Database script:** `user_account` (`user` is reserved in PostgreSQL; UUID id, email
+- [x] **Database script:** `user_account` (`user` is reserved in PostgreSQL; UUID id, email
       unique lower case, name, password_hash, active, version, audit), `application` (code
       unique, name, active), `application_client` (client → application link in our own
       table, so Spring's table stays official), `user_access` (user, application, roles as a
       `TEXT[]` column; unique per user and application), Spring Authorization Server's
       official tables. Initial data: the `gatekeeper` application.
-- [ ] **Signup and login pages:** Thymeleaf pages with Spring Security's form login (CSRF
+- [x] **Signup and login pages:** Thymeleaf pages with Spring Security's form login (CSRF
       token and escaped values without JavaScript; plain HTML and one small CSS file, no
       app branding). Signup (email, name, password; 12–128 characters; new users have no
       access), then back to the login page with "Account created" (the saved request takes
@@ -45,9 +45,12 @@ gatekeeper publicly
       a grant for the client's application; otherwise the "waiting for access" page (a
       Thymeleaf page, not an error). Revoking a grant or deactivating a user takes effect at
       the next refresh.
-- [ ] **First admin:** at startup, if no user has `ADMIN` on `gatekeeper`, create one from
-      `GATEKEEPER_ADMIN_EMAIL` / `GATEKEEPER_ADMIN_PASSWORD` (fail to start if missing), with
-      that grant. Logged with the user id only.
+- [ ] **First admin:** created by `sql/script.sql`, no startup code and no environment
+      variables: an `INSERT` of the admin user (generic email `admin@gatekeeper.local`, bcrypt
+      hash of a long random password generated for it, kept in the owner's password manager)
+      and its `ADMIN` grant on `gatekeeper`. Once the "Admin API — create and edit users"
+      feature adds `password_change_required`, the script sets it to `true` for this admin,
+      so the hash in the repository is useless after the first login.
 - [ ] **Own API protection and "me":** `/api/v1/**` as a resource server that accepts only
       tokens with `aud = gatekeeper`; `CurrentUser` from `sub`. Endpoints: `GET /me`,
       `PUT /me` (name, with version), `PUT /me/password` (current + new password). 401 without
@@ -95,6 +98,10 @@ gatekeeper publicly
 - [ ] **Integration tests:** whole system against a real PostgreSQL with Testcontainers,
       including the full login and token flow.
 - [ ] **Monitoring dashboards:** Prometheus and Grafana (shared with the other apps' feature).
+- [ ] **Access log status fix:** when Tomcat refuses a request before it reaches the app (e.g.
+      a form body that isn't valid UTF-8), the client gets 400 but `RequestLoggingFilter`
+      logs 500, because it treats any exception escaping the chain as a 500. Log the status
+      the client really gets.
 
 ## Not planned
 
