@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Sign up · gatekeeper</title>
+	<link rel="stylesheet" th:href="@{/css/gatekeeper.css}">
+</head>
+<body>
+<main class="card">
+	<h1>Sign up</h1>
+	<p class="hint">After signing up, an administrator gives you access to each app.</p>
+
+	<!-- th:action adds the CSRF token; th:field keeps what was typed when the form has errors. -->
+	<form th:action="@{/signup}" th:object="${signupRequest}" method="post" novalidate>
+		<label for="email">Email</label>
+		<input id="email" type="email" th:field="*{email}" autocomplete="email" maxlength="254" required autofocus>
+		<p class="field-error" th:if="${#fields.hasErrors('email')}" th:errors="*{email}">Error</p>
+
+		<label for="name">Name</label>
+		<input id="name" type="text" th:field="*{name}" autocomplete="name" maxlength="100" required>
+		<p class="field-error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}">Error</p>
+
+		<!-- The password is never sent back to the page: no th:field here. -->
+		<label for="password">Password</label>
+		<input id="password" name="password" type="password" autocomplete="new-password"
+			minlength="12" maxlength="128" required>
+		<p class="hint">Between 12 and 128 characters.</p>
+		<p class="field-error" th:if="${#fields.hasErrors('password')}" th:errors="*{password}">Error</p>
+
+		<button type="submit">Create account</button>
+	</form>
+
+	<p class="footer">Already have an account? <a th:href="@{/login}">Log in</a></p>
+</main>
+</body>
+</html>
