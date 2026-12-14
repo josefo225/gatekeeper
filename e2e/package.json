@@ -1,0 +1,15 @@
+{
+  "name": "gatekeeper-e2e",
+  "private": true,
+  "description": "Browser checks of gatekeeper's pages and login flow against a local instance. See README.md.",
+  "type": "module",
+  "scripts": {
+    "block-check": "node block-check.mjs",
+    "pages": "node pages.mjs",
+    "flow": "node flow.mjs",
+    "all": "node block-check.mjs && node pages.mjs && node flow.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.66.0"
+  }
+}

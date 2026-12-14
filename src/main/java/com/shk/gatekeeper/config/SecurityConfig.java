@@ -32,8 +32,8 @@ public class SecurityConfig {
 						.requestMatchers(PathRequest.toStaticResources().atCommonLocations()).permitAll()
 						.requestMatchers("/login", "/signup", "/error").permitAll()
 						// TEMPORARY: everything else needs a logged-in user. The API
-						// (/api/v1/**) gets token-based protection in the "Own API protection
-						// and me" feature.
+						// (/api/v1/**) gets token-based protection in the "Own API protection"
+						// feature.
 						.anyRequest().authenticated())
 				.formLogin(form -> form
 						.loginPage("/login")

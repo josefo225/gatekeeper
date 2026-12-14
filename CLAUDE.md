@@ -17,7 +17,8 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
    and let the owner decide.
 3. **Work by features.** All work is organized as features listed in [FEATURES.md](FEATURES.md).
    - Work on **one feature at a time**.
-   - If a new feature is discovered during a session, add it to `FEATURES.md` (backlog)
+   - If a new feature is discovered during a session, add it to `FEATURES.md` (Phase 2,
+     unless the Phase 1 goal can't be met without it)
      and to the session's todo list. Do not start it until the current one is finished.
 
 ## Working rules
@@ -132,11 +133,12 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
 - **Two security filter chains:** the OAuth2/OIDC endpoints (`AuthorizationServerConfig`,
   order 1, with CORS from `gatekeeper.cors.allowed-origins`) and everything else
   (`SecurityConfig`, order 2: pages and form login).
-- **Testing the login flow** locally: Playwright with its own Chromium (no profile), started
-  with `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost` so redirects to external
+- **Testing the login flow** locally: the Playwright scripts in `e2e/` (see its README), with
+  their own Chromium (no profile), started with
+  `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost` so redirects to external
   callbacks (e.g. Postman's) never leave the machine; read the code from the `request` event.
   Playwright's request interception does **not** apply to redirect hops: never rely on it to
-  block them.
+  block them. A feature that changes the pages or the flow updates or adds a script there.
 - **Apps validate tokens** as OAuth2 resource servers with `issuer-uri` = gatekeeper's issuer,
   check `aud` = their application code, and read the user id from `sub`.
 - **gatekeeper protects its own API the same way:** `/api/v1/**` is a resource server that
@@ -163,8 +165,7 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
 - Emails are compared case-insensitively (stored lower case).
 - CORS: only the configured app origins (`gatekeeper.cors.allowed-origins`), needed for the
   browser's token exchange.
-- Do not expose gatekeeper publicly before the security features in `FEATURES.md` marked as
-  required for production are done.
+- Do not expose gatekeeper publicly before every Phase 1 feature in `FEATURES.md` is done.
 
 ### Errors
 
@@ -229,7 +230,12 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   (records, DTOs, exception classes that only hold a message) don't need their own test.
 - Security configuration (which endpoint needs which token/role) is tested with standalone
   MockMvc or `spring-security-test` helpers (`jwt()` post-processor), without a database.
-- Integration tests (Testcontainers + PostgreSQL, full login flow) are a future feature.
+- Don't replace the `UserDetailsService` with a `@MockitoBean` in security tests: it is
+  registered too late, Spring Boot also creates its default in-memory user store and form
+  login uses neither. Use the real `UserService` with a mocked `UserRepository` (see
+  `SecurityConfigTest`).
+- Integration tests (Testcontainers + PostgreSQL, full login flow) are a future feature; until
+  then the browser checks in `e2e/` cover the pages and the login flow.
 
 ## CRUD implementation
 
@@ -297,9 +303,9 @@ resource. For a resource `Foo`:
 1. `./gradlew test` passes.
 2. Run the app against the Docker database (`./gradlew bootRun`): it must start
    (`ddl-auto=validate`). Call every endpoint, including the error cases (401, 403, 404, 409,
-   422, 400), and the login flow in a browser when the feature touches it. Delete any test
-   data afterwards. On Windows (Git Bash), send non-ASCII bodies as UTF-8 from a file
-   (`--data-binary @body.json`).
+   422, 400), and the login flow in a browser (`e2e/`, `npm run all`) when the feature
+   touches it. Delete any test data afterwards. On Windows (Git Bash), send non-ASCII bodies
+   as UTF-8 from a file (`--data-binary @body.json`).
 3. Update [INTEGRATION.md](INTEGRATION.md): endpoints, shapes, token claims, rules for apps,
    and every new error code.
 4. Add the new endpoints to the Postman collection (`postman/gatekeeper.postman_collection.json`,
