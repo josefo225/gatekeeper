@@ -9,7 +9,7 @@ automated ones).
 |---|---|
 | `block-check.mjs` | The browser can't reach any host but `localhost` (needs no gatekeeper). |
 | `pages.mjs` | Signup, login and logout pages: errors, kept values, no user enumeration, mobile layout. |
-| `flow.mjs` | Authorization code + PKCE with the local `postman` client: tokens and their claims, signatures against JWKS, `userinfo`, code reuse, wrong PKCE verifier, roles after a grant, logout. |
+| `flow.mjs` | Authorization code + PKCE with the local `postman` client: the "waiting for access" page without a grant, tokens and their claims after a grant, signatures against JWKS, `userinfo`, code reuse, wrong PKCE verifier, access revoked before the exchange, deactivated user, logout. |
 
 ## Running
 

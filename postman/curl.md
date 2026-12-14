@@ -20,6 +20,14 @@ not UTF-8, and the API answers `400`. Put such bodies in a UTF-8 file and send i
 Spring Authorization Server's standard endpoints, under the issuer URL `http://localhost:8081`
 (not under `/api/v1`). Their errors use the OAuth2 format (`{"error": "invalid_grant"}`).
 
+A user gets tokens only with access to the client's application (`postman` belongs to
+`gatekeeper`); without it the login ends on the "waiting for access" page. Until the grants API
+exists, grant your local test user access with SQL:
+
+```bash
+docker compose exec postgres psql -U gatekeeper -d gatekeeper -c "insert into gatekeeper.user_access (user_id, application_id, roles, created_at, updated_at, updated_by) select u.id, a.id, '{ADMIN}', now(), now(), 'system' from gatekeeper.user_account u, gatekeeper.application a where u.email = 'you@example.com' and a.code = 'gatekeeper'"
+```
+
 ```bash
 # Discovery: issuer and every endpoint URL
 curl http://localhost:8081/.well-known/openid-configuration

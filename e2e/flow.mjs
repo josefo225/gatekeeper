@@ -25,22 +25,33 @@ const browser = await launchBrowser();
 const page = await (await browser.newContext()).newPage();
 let callbackUrl = null;
 const external = [];
-page.on('request', r => { if (r.url().startsWith(CALLBACK)) callbackUrl = new URL(r.url()); });
+// Where each authorization ends, read from the requests (the page URL doesn't change when the
+// blocked callback fails): the app's callback, or gatekeeper's waiting page.
+let waitingPageRequested = false;
+page.on('request', r => {
+	if (r.url().startsWith(CALLBACK)) callbackUrl = new URL(r.url());
+	if (r.url().startsWith(`${BASE}/access-pending`)) waitingPageRequested = true;
+});
 page.on('requestfinished', r => { if (new URL(r.url()).hostname !== 'localhost') external.push(r.url()); });
 // Navigations that end at the (blocked) callback fail by design.
 const go = url => page.goto(url).catch(e => { if (!/ERR_NAME_NOT_RESOLVED|interrupted by another navigation/.test(e.message)) throw e; });
+/** Waits until the app's callback is reached (code or logout) or gatekeeper shows the waiting page. */
 async function waitForCallback() {
-	for (let i = 0; i < 100 && !callbackUrl; i++) await page.waitForTimeout(100);
+	for (let i = 0; i < 100 && !callbackUrl && !waitingPageRequested; i++) await page.waitForTimeout(100);
 }
 let n = 0;
 const shot = name => page.screenshot({ path: `${OUT}/${String(++n).padStart(2, '0')}-${name}.png`, fullPage: true });
 
-/** Starts an authorization with PKCE; logs in if the login page appears. Returns { code, verifier }. */
+/**
+ * Starts an authorization with PKCE; logs in if the login page appears. Returns { code, verifier },
+ * or { waiting: true } when gatekeeper shows the "waiting for access" page instead.
+ */
 async function authorize(scope, login) {
 	const verifier = b64url(randomBytes(32));
 	const challenge = b64url(createHash('sha256').update(verifier).digest());
 	const state = b64url(randomBytes(8));
 	callbackUrl = null;
+	waitingPageRequested = false;
 	await go(`${BASE}/oauth2/authorize?` + new URLSearchParams({
 		response_type: 'code', client_id: 'postman', redirect_uri: CALLBACK, scope, state,
 		code_challenge: challenge, code_challenge_method: 'S256' }));
@@ -52,7 +63,12 @@ async function authorize(scope, login) {
 		await page.click('button[type=submit]');
 	}
 	await waitForCallback();
-	await shot("callback-blocked");
+	if (waitingPageRequested) {
+		await page.waitForLoadState();
+		await shot('waiting-for-access');
+		return { waiting: true, codeSent: callbackUrl !== null };
+	}
+	await shot('callback-blocked');
 	check('state comes back unchanged', callbackUrl?.searchParams.get('state') === state);
 	return { code: callbackUrl.searchParams.get('code'), verifier };
 }
@@ -76,11 +92,19 @@ try {
 	const userId = sql(`select id from gatekeeper.user_account where email = '${EMAIL}'`);
 	check('test user created', /^[0-9a-f-]{36}$/.test(userId), userId);
 
-	// 1. Authorization code + PKCE, login on gatekeeper's page, code back to the app.
-	const first = await authorize('openid profile email', true);
-	check('authorization code received', !!first.code);
+	// 1. Without a grant: login works, but gatekeeper shows the waiting page and sends no code.
+	const pending = await authorize('openid profile email', true);
+	check('without a grant: the "waiting for access" page, no code', pending.waiting === true && !pending.codeSent);
+	check('the waiting page explains it', (await page.locator('body').innerText()).includes('An administrator has to grant it.'));
 
-	// 2. Token exchange.
+	// 2. An admin grants access (SQL until the grants API); the session is still alive: no login.
+	const grant = () => sql(`insert into gatekeeper.user_access (user_id, application_id, roles, created_at, updated_at, updated_by) select '${userId}', id, '{ADMIN}', now(), now(), 'system' from gatekeeper.application where code = 'gatekeeper'`);
+	const revoke = () => sql(`delete from gatekeeper.user_access where user_id = '${userId}'`);
+	grant();
+	const first = await authorize('openid profile email', false);
+	check('with a grant: authorization code received', !!first.code);
+
+	// 3. Token exchange.
 	const t1 = await token(first.code, first.verifier);
 	check('token exchange 200', t1.status === 200, JSON.stringify(t1.body.error ?? ''));
 	check('Bearer access token, expires in 10 minutes', t1.body.token_type === 'Bearer' && Math.abs(t1.body.expires_in - 600) <= 1, `expires_in=${t1.body.expires_in}`);
@@ -92,36 +116,46 @@ try {
 	check('access token sub = user id', access.sub === userId);
 	check('access token iss = issuer', access.iss === BASE);
 	check('access token aud = gatekeeper (application code; one audience may be a plain string)', JSON.stringify([].concat(access.aud)) === '["gatekeeper"]');
-	check('access token roles = [] (no grant yet)', JSON.stringify(access.roles) === '[]');
+	check('access token roles = the grant\'s roles', JSON.stringify(access.roles) === '["ADMIN"]', JSON.stringify(access.roles));
 	check('access token lives 10 minutes', access.exp - access.iat === 600);
 	check('no email or name in the access token', access.email === undefined && access.name === undefined);
 	const id = decode(t1.body.id_token);
 	console.log('     ID token claims:', JSON.stringify(id));
 	check('ID token aud = client id, email and name present', JSON.stringify([].concat(id.aud)) === '["postman"]' && id.email === EMAIL && id.name === 'Flow Tester');
 
-	// 3. userinfo with the access token.
+	// 4. userinfo with the access token.
 	const userinfo = await fetch(`${BASE}/userinfo`, { headers: { Authorization: `Bearer ${t1.body.access_token}` } });
 	const info = await userinfo.json();
 	check('userinfo returns sub, email and name', userinfo.status === 200 && info.sub === userId && info.email === EMAIL && info.name === 'Flow Tester', JSON.stringify(info));
 
-	// 4. The same code can't be used twice, and reusing it revokes the tokens it gave (OAuth spec).
+	// 5. The same code can't be used twice, and reusing it revokes the tokens it gave (OAuth spec).
 	const reused = await token(first.code, first.verifier);
 	check('a used code is refused', reused.status === 400 && reused.body.error === 'invalid_grant', JSON.stringify(reused.body));
 	const afterReuse = await fetch(`${BASE}/userinfo`, { headers: { Authorization: `Bearer ${t1.body.access_token}` } });
 	check('reusing a code revokes the tokens issued from it', afterReuse.status === 401, `status=${afterReuse.status}`);
 
-	// 5. A wrong PKCE verifier is refused.
+	// 6. A wrong PKCE verifier is refused.
 	const second = await authorize('openid', false);
 	const wrongVerifier = await token(second.code, b64url(randomBytes(32)));
 	check('a wrong PKCE verifier is refused', wrongVerifier.status === 400, JSON.stringify(wrongVerifier.body));
 
-	// 6. With a grant, the next token carries the roles (the session is still alive: no login).
-	sql(`insert into gatekeeper.user_access (user_id, application_id, roles, created_at, updated_at, updated_by) select '${userId}', id, '{ADMIN}', now(), now(), 'system' from gatekeeper.application where code = 'gatekeeper'`);
+	// 7. Access revoked between login and token exchange: the token endpoint refuses.
+	const beforeRevoke = await authorize('openid', false);
+	revoke();
+	const afterRevoke = await token(beforeRevoke.code, beforeRevoke.verifier);
+	check('access revoked before the exchange: invalid_grant, no token', afterRevoke.status === 400 && afterRevoke.body.error === 'invalid_grant' && !afterRevoke.body.access_token, JSON.stringify(afterRevoke.body));
+
+	// 8. A deactivated user (still logged in, grant kept) gets the waiting page too.
+	grant();
+	sql(`update gatekeeper.user_account set active = false where id = '${userId}'`);
+	const inactive = await authorize('openid', false);
+	check('deactivated user: the waiting page, no code', inactive.waiting === true && !inactive.codeSent);
+	sql(`update gatekeeper.user_account set active = true where id = '${userId}'`);
 	const third = await authorize('openid', false);
 	const t3 = await token(third.code, third.verifier);
-	check('with a grant: roles = ["ADMIN"]', JSON.stringify(decode(t3.body.access_token).roles) === '["ADMIN"]', JSON.stringify(decode(t3.body.access_token).roles));
+	check('reactivated: tokens again', t3.status === 200, JSON.stringify(t3.body.error ?? ''));
 
-	// 7. RP-initiated logout ends the gatekeeper session and goes back to the app.
+	// 9. RP-initiated logout ends the gatekeeper session and goes back to the app.
 	callbackUrl = null;
 	await go(`${BASE}/connect/logout?` + new URLSearchParams({ id_token_hint: t3.body.id_token, post_logout_redirect_uri: CALLBACK, state: 'bye' }));
 	await waitForCallback();

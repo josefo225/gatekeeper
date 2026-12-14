@@ -2,14 +2,21 @@ package com.shk.gatekeeper.config;
 
 import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
+import java.util.UUID;
+import java.util.Optional;
+import java.util.List;
+import java.util.ArrayList;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,14 +39,17 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.shk.gatekeeper.controller.LoginController;
+import com.shk.gatekeeper.controller.AccessPendingController;
 import com.shk.gatekeeper.repository.UserRepository;
+import com.shk.gatekeeper.service.AccessService;
+import com.shk.gatekeeper.service.AccessService.ClientAccess;
 import com.shk.gatekeeper.service.UserService;
 
 /**
  * The OAuth2/OIDC endpoints and their security: discovery, JWKS, the login redirect, PKCE,
  * userinfo and CORS. Clients and authorizations are mocked (no database); the key is generated.
  */
-@WebMvcTest(controllers = LoginController.class)
+@WebMvcTest(controllers = { LoginController.class, AccessPendingController.class })
 @Import({ AuthorizationServerConfig.class, SecurityConfig.class, UserService.class,
 		AuthorizationServerConfigTest.TestKey.class })
 @ImportAutoConfiguration({ OAuth2AuthorizationServerAutoConfiguration.class,
@@ -47,6 +57,7 @@ import com.shk.gatekeeper.service.UserService;
 @TestPropertySource(properties = "gatekeeper.cors.allowed-origins=http://localhost:5173")
 class AuthorizationServerConfigTest {
 
+	private static final UUID USER_ID = UUID.randomUUID();
 	private static final String ISSUER = "http://localhost:8081";
 	private static final String AUTHORIZE = "/oauth2/authorize?response_type=code&client_id=postman"
 			+ "&redirect_uri=https://oauth.pstmn.io/v1/callback&scope=openid&state=xyz";
@@ -75,6 +86,9 @@ class AuthorizationServerConfigTest {
 
 	@MockitoBean
 	private UserRepository userRepository;
+
+	@MockitoBean
+	private AccessService accessService;
 
 	@Test
 	void discoveryPublishesTheIssuerAndTheEndpoints() throws Exception {
@@ -107,6 +121,38 @@ class AuthorizationServerConfigTest {
 		mockMvc.perform(get(AUTHORIZE + PKCE).accept(MediaType.TEXT_HTML))
 				.andExpect(status().isFound())
 				.andExpect(redirectedUrl("/login"));
+	}
+
+	@Test
+	void aLoggedInUserWithAccessGetsACode() throws Exception {
+		RegisteredClient postman = LocalClientsInitializer.postmanClient(Duration.ofMinutes(10));
+		when(registeredClientRepository.findByClientId("postman")).thenReturn(postman);
+		when(accessService.findAccess(USER_ID, postman.getId()))
+				.thenReturn(Optional.of(new ClientAccess("gatekeeper", new ArrayList<>(List.of("ADMIN")))));
+
+		mockMvc.perform(get(AUTHORIZE + PKCE).with(user(USER_ID.toString())).accept(MediaType.TEXT_HTML))
+				.andExpect(status().isFound())
+				.andExpect(header().string(HttpHeaders.LOCATION,
+						org.hamcrest.Matchers.startsWith("https://oauth.pstmn.io/v1/callback?code=")));
+	}
+
+	@Test
+	void aLoggedInUserWithoutAccessGoesToTheWaitingPageInsteadOfGettingACode() throws Exception {
+		RegisteredClient postman = LocalClientsInitializer.postmanClient(Duration.ofMinutes(10));
+		when(registeredClientRepository.findByClientId("postman")).thenReturn(postman);
+		when(accessService.findAccess(USER_ID, postman.getId())).thenReturn(Optional.empty());
+
+		mockMvc.perform(get(AUTHORIZE + PKCE).with(user(USER_ID.toString())).accept(MediaType.TEXT_HTML))
+				.andExpect(status().isFound())
+				.andExpect(redirectedUrl("/access-pending"));
+	}
+
+	@Test
+	void theWaitingPageIsForLoggedInUsers() throws Exception {
+		mockMvc.perform(get("/access-pending")).andExpect(redirectedUrl("/login"));
+		mockMvc.perform(get("/access-pending").with(user(USER_ID.toString())))
+				.andExpect(status().isOk())
+				.andExpect(content().string(org.hamcrest.Matchers.containsString("Waiting for access")));
 	}
 
 	@Test

@@ -105,10 +105,14 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   and catch the redirect back.
 - **Access token:** JWT, signed by gatekeeper, short-lived (`gatekeeper.token.access-ttl`,
   default 10 minutes). Claims: `sub` (user id), `aud` (the client's application code),
-  `roles` (the user's roles for that application only, `[]` without a grant), standard
-  `iss`, `iat`, `exp`. No personal data beyond that (email and name go in the OIDC ID token /
-  `userinfo`, by scope). Added by `TokenClaimsCustomizer`; a client with no application
-  gets no token. Spring stores the TTL **per client**: it is set from the property when a
+  `roles` (the user's roles for that application only), standard `iss`, `iat`, `exp`. No
+  personal data beyond that (email and name go in the OIDC ID token / `userinfo`, by scope).
+  Added by `TokenClaimsCustomizer`; a client with no application gets no token.
+- **Access check:** the rule (user active + grant for the client's application) lives only in
+  `AccessService`. It is enforced when every access token is issued (`TokenClaimsCustomizer`,
+  `invalid_grant`; this also covers refreshes). `AccessPendingFilter`, placed right before
+  Spring's authorization endpoint, only sends a logged-in user without access to the
+  "waiting for access" page (`/access-pending`) instead of back to the app with a code. Spring stores the TTL **per client**: it is set from the property when a
   client is registered.
 - **Claims are stored as JSON** (Spring keeps every token's claims in `oauth2_authorization`
   and reads them back for code reuse checks, `userinfo`, logout and refresh). Its Jackson

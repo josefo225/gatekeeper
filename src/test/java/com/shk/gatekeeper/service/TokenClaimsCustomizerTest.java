@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,18 +33,14 @@ import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
-import com.shk.gatekeeper.entity.Application;
 import com.shk.gatekeeper.entity.User;
-import com.shk.gatekeeper.entity.UserAccess;
-import com.shk.gatekeeper.repository.ApplicationRepository;
-import com.shk.gatekeeper.repository.UserAccessRepository;
 import com.shk.gatekeeper.repository.UserRepository;
+import com.shk.gatekeeper.service.AccessService.ClientAccess;
 
 @ExtendWith(MockitoExtension.class)
 class TokenClaimsCustomizerTest {
@@ -56,10 +53,7 @@ class TokenClaimsCustomizerTest {
 			.build();
 
 	@Mock
-	private ApplicationRepository applicationRepository;
-
-	@Mock
-	private UserAccessRepository userAccessRepository;
+	private AccessService accessService;
 
 	@Mock
 	private UserRepository userRepository;
@@ -69,8 +63,7 @@ class TokenClaimsCustomizerTest {
 
 	@Test
 	void accessTokenAudienceIsTheApplicationCodeAndRolesAreTheUsersRolesThere() {
-		when(applicationRepository.findByRegisteredClientId("client-internal-id")).thenReturn(Optional.of(mybudget()));
-		when(userAccessRepository.findByUserIdAndApplicationId(USER_ID, 7L)).thenReturn(Optional.of(access("USER", "OWNER")));
+		when(accessService.findAccess(USER_ID, "client-internal-id")).thenReturn(Optional.of(access("USER", "OWNER")));
 		JwtEncodingContext context = context(OAuth2TokenType.ACCESS_TOKEN, Set.of(OidcScopes.OPENID));
 
 		customizer.customize(context);
@@ -81,26 +74,15 @@ class TokenClaimsCustomizerTest {
 	}
 
 	@Test
-	void accessTokenOfAUserWithoutAGrantHasNoRoles() {
-		when(applicationRepository.findByRegisteredClientId("client-internal-id")).thenReturn(Optional.of(mybudget()));
-		when(userAccessRepository.findByUserIdAndApplicationId(USER_ID, 7L)).thenReturn(Optional.empty());
+	void aUserWithoutAccessGetsNoAccessToken() {
+		when(accessService.findAccess(USER_ID, "client-internal-id")).thenReturn(Optional.empty());
 		JwtEncodingContext context = context(OAuth2TokenType.ACCESS_TOKEN, Set.of(OidcScopes.OPENID));
 
-		customizer.customize(context);
-
-		JwtClaimsSet claims = context.getClaims().build();
-		assertThat(claims.getAudience()).containsExactly("mybudget");
-		assertThat(claims.getClaimAsStringList("roles")).isEmpty();
-	}
-
-	@Test
-	void aClientWithoutAnApplicationGetsNoToken() {
-		when(applicationRepository.findByRegisteredClientId("client-internal-id")).thenReturn(Optional.empty());
-
-		assertThatThrownBy(() -> customizer.customize(context(OAuth2TokenType.ACCESS_TOKEN, Set.of(OidcScopes.OPENID))))
+		assertThatThrownBy(() -> customizer.customize(context))
 				.isInstanceOf(OAuth2AuthenticationException.class)
 				.extracting(e -> ((OAuth2AuthenticationException) e).getError().getErrorCode())
-				.isEqualTo("invalid_client");
+				.isEqualTo("invalid_grant");
+		assertThat(context.getClaims().build().hasClaim("roles")).isFalse();
 	}
 
 	@Test
@@ -137,13 +119,12 @@ class TokenClaimsCustomizerTest {
 		customizer.customize(context);
 
 		assertThat(context.getClaims().build().getClaims()).containsOnlyKeys("sub", "aud", "exp");
-		verifyNoInteractions(applicationRepository, userAccessRepository, userRepository);
+		verifyNoInteractions(accessService, userRepository);
 	}
 
 	@Test
 	void accessTokenClaimsSurviveSpringsJsonStorage() {
-		when(applicationRepository.findByRegisteredClientId("client-internal-id")).thenReturn(Optional.of(mybudget()));
-		when(userAccessRepository.findByUserIdAndApplicationId(USER_ID, 7L)).thenReturn(Optional.of(access("USER")));
+		when(accessService.findAccess(USER_ID, "client-internal-id")).thenReturn(Optional.of(access("USER")));
 		JwtEncodingContext withGrant = context(OAuth2TokenType.ACCESS_TOKEN, Set.of(OidcScopes.OPENID));
 		customizer.customize(withGrant);
 
@@ -151,16 +132,6 @@ class TokenClaimsCustomizerTest {
 
 		assertThat(stored.get("aud")).isEqualTo(List.of("mybudget"));
 		assertThat(stored.get("roles")).isEqualTo(List.of("USER"));
-	}
-
-	@Test
-	void accessTokenClaimsWithoutAGrantSurviveSpringsJsonStorage() {
-		when(applicationRepository.findByRegisteredClientId("client-internal-id")).thenReturn(Optional.of(mybudget()));
-		when(userAccessRepository.findByUserIdAndApplicationId(USER_ID, 7L)).thenReturn(Optional.empty());
-		JwtEncodingContext withoutGrant = context(OAuth2TokenType.ACCESS_TOKEN, Set.of(OidcScopes.OPENID));
-		customizer.customize(withoutGrant);
-
-		assertThat(storeAndReadBack(withoutGrant.getClaims().build().getClaims()).get("roles")).isEqualTo(List.of());
 	}
 
 	/** Proves the storage check above catches the problem: the JDK's immutable lists are refused. */
@@ -202,19 +173,8 @@ class TokenClaimsCustomizerTest {
 				.build();
 	}
 
-	private static Application mybudget() {
-		Application application = new Application();
-		ReflectionTestUtils.setField(application, "id", 7L);
-		application.setCode("mybudget");
-		return application;
-	}
-
-	private static UserAccess access(String... roles) {
-		UserAccess access = new UserAccess();
-		access.setUserId(USER_ID);
-		access.setApplicationId(7L);
-		access.setRoles(List.of(roles));
-		return access;
+	private static ClientAccess access(String... roles) {
+		return new ClientAccess("mybudget", new ArrayList<>(List.of(roles)));
 	}
 
 	private static User user() {

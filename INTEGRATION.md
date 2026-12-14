@@ -42,6 +42,11 @@ OIDC/OAuth library (e.g. `oidc-client-ts` for React; for Capacitor, a library th
   exact redirect URIs and post-logout redirect URIs. PKCE (`S256`) is **required**. There is
   no consent screen (all apps are first-party). *(Registering clients: see "Registering an
   app", coming with the admin API.)*
+- **Access:** a user gets tokens for your app only while their account is active and an
+  admin has granted them access to your application. A logged-in user without access sees
+  gatekeeper's **"waiting for access" page** and is **not** sent back to your app (new users
+  have no access until an admin grants it). If access is revoked between the login and the
+  code exchange, the token request fails with `invalid_grant`: start the login again.
 - **Scopes:** `openid` always; add `profile` for `name` and `email` for `email` in the ID
   token and `userinfo`.
 - **The flow:** the app sends the browser to `/oauth2/authorize`; gatekeeper shows its login
@@ -73,7 +78,7 @@ header `kid` names the key that signed it.
 |---|---|
 | `sub` | The **user id** (UUID). The only key to identify the user in your data. |
 | `aud` | Your **application code**, e.g. `mybudget`. A single value can be a plain string or a one-item array (both are valid JWT); libraries accept both. |
-| `roles` | The user's role names **in your application only**, e.g. `["USER"]`; `[]` if the user has no access yet. |
+| `roles` | The user's role names **in your application only**, e.g. `["USER"]`. A user without access gets no token at all. |
 | `scope` | The granted scopes, e.g. `["openid","profile","email"]`. |
 | `iss` | The issuer, e.g. `http://localhost:8081`. |
 | `iat`, `nbf`, `exp`, `jti` | Standard. `exp` is 10 minutes after `iat`. |
