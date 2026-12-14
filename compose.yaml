@@ -1,0 +1,17 @@
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: gatekeeper
+      POSTGRES_USER: gatekeeper
+      POSTGRES_PASSWORD: gatekeeper
+    ports:
+      # Only reachable from this machine. 5433, so it doesn't clash with mybudget's on 5432.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      # Runs only the first time, when the data volume is empty.
+      - ./sql/script.sql:/docker-entrypoint-initdb.d/script.sql:ro
+
+volumes:
+  postgres-data:

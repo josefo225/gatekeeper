@@ -1,0 +1,72 @@
+{
+  "info": {
+    "name": "gatekeeper",
+    "description": "gatekeeper identity service API. Import in Postman (Import > file). Set the variables for other environments. Requests use OAuth2 authorization code + PKCE (configured on the collection): open the collection's Authorization tab and click 'Get New Access Token'. The client is registered in a later feature.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "oauth2",
+    "oauth2": [
+      { "key": "grant_type", "value": "authorization_code_with_pkce", "type": "string" },
+      { "key": "authUrl", "value": "{{issuerUrl}}/oauth2/authorize", "type": "string" },
+      { "key": "accessTokenUrl", "value": "{{issuerUrl}}/oauth2/token", "type": "string" },
+      { "key": "clientId", "value": "{{clientId}}", "type": "string" },
+      { "key": "scope", "value": "openid", "type": "string" },
+      { "key": "challengeAlgorithm", "value": "S256", "type": "string" },
+      { "key": "useBrowser", "value": true, "type": "boolean" },
+      { "key": "client_authentication", "value": "body", "type": "string" },
+      { "key": "addTokenTo", "value": "header", "type": "string" },
+      { "key": "tokenName", "value": "gatekeeper", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "issuerUrl", "value": "http://localhost:8081" },
+    { "key": "baseUrl", "value": "http://localhost:8081/api/v1" },
+    { "key": "managementUrl", "value": "http://localhost:8091/actuator" },
+    { "key": "clientId", "value": "gatekeeper-postman" }
+  ],
+  "item": [
+    {
+      "name": "Monitoring",
+      "auth": { "type": "noauth" },
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{managementUrl}}/health",
+              "host": ["{{managementUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Status UP/DOWN. Details (database, disk) only with the local profile."
+          }
+        },
+        {
+          "name": "Info",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{managementUrl}}/info",
+              "host": ["{{managementUrl}}"],
+              "path": ["info"]
+            },
+            "description": "Build info: name, version, build time."
+          }
+        },
+        {
+          "name": "Prometheus metrics",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{managementUrl}}/prometheus",
+              "host": ["{{managementUrl}}"],
+              "path": ["prometheus"]
+            },
+            "description": "All metrics in Prometheus format, e.g. http_server_requests_seconds_count/sum/max per method, uri, status. Average = sum / count."
+          }
+        }
+      ]
+    }
+  ]
+}
