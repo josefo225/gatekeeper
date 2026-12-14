@@ -19,27 +19,32 @@ gatekeeper publicly
       and monitoring (actuator on `8091`, Prometheus, build info, health details locally).
       Postman collection and `curl.md` skeletons. Unit tests. CORS comes with the
       authorization server.
-- [ ] **Database script:** `user` (UUID id, email unique lower case, name, password_hash,
-      active, version, audit), `application` (code unique, name, active), client → application
-      link, `user_access` (user, application, roles; unique per user and application), Spring
-      Authorization Server's official tables. Initial data: the `gatekeeper` application.
-      To decide: roles as a PostgreSQL `TEXT[]` column on `user_access` or one row per role;
-      the client → application link as a column in our own table or a client setting.
-- [ ] **Signup and login pages:** server-rendered signup (email, name, password; 12–128
-      characters; new users have no access) and login pages, `DelegatingPasswordEncoder`,
-      inactive users can't log in, no user enumeration in errors, "waiting for access" page.
-      To decide: Thymeleaf or plain static pages with Spring Security's form login.
+- [~] **Database script:** `user_account` (`user` is reserved in PostgreSQL; UUID id, email
+      unique lower case, name, password_hash, active, version, audit), `application` (code
+      unique, name, active), `application_client` (client → application link in our own
+      table, so Spring's table stays official), `user_access` (user, application, roles as a
+      `TEXT[]` column; unique per user and application), Spring Authorization Server's
+      official tables. Initial data: the `gatekeeper` application.
+- [ ] **Signup and login pages:** Thymeleaf pages with Spring Security's form login (CSRF
+      token and escaped values without JavaScript; plain HTML and one small CSS file, no
+      app branding). Signup (email, name, password; 12–128 characters; new users have no
+      access), then back to the login page with "Account created" (the saved request takes
+      the user back to the app after login). Login with `DelegatingPasswordEncoder`, inactive
+      users can't log in, no user enumeration in errors. Until the authorization server
+      exists, a successful login shows a temporary "You are logged in" page.
 - [ ] **Authorization server:** Spring Authorization Server with registered clients from the
       database, authorization code + PKCE, OIDC discovery and `userinfo`, JWKS. Access token
       JWT with `sub`, `aud` (application code) and `roles` (only that application's),
       configurable TTL (default 10 minutes). Refresh tokens rotated on every use, also for
       public (browser and Capacitor) clients. Signing key loaded from configuration (keystore
       path and password by environment variables; a dev key for the `local` profile).
+      Logout: OIDC RP-initiated logout ends the gatekeeper session and returns to the app.
       To decide: how to issue refresh tokens to public clients (Spring Authorization Server
       doesn't by default) — customization vs a backend-for-frontend.
 - [ ] **Access check:** a token is only issued (and refreshed) when the user is active and has
-      a grant for the client's application; otherwise the "waiting for access" page. Revoking
-      a grant or deactivating a user takes effect at the next refresh.
+      a grant for the client's application; otherwise the "waiting for access" page (a
+      Thymeleaf page, not an error). Revoking a grant or deactivating a user takes effect at
+      the next refresh.
 - [ ] **First admin:** at startup, if no user has `ADMIN` on `gatekeeper`, create one from
       `GATEKEEPER_ADMIN_EMAIL` / `GATEKEEPER_ADMIN_PASSWORD` (fail to start if missing), with
       that grant. Logged with the user id only.
@@ -51,6 +56,14 @@ gatekeeper publicly
       `email`, `active`, `hasAccess` to find users waiting for access), get, deactivate /
       reactivate (`PATCH /users/{id}/active`, soft delete). An admin can't deactivate
       themselves.
+- [ ] **Admin API — create and edit users:** for `ADMIN` on `gatekeeper`: create a user
+      (email, name and a temporary password; the new user has no access until granted) and
+      edit a user's name and email (with version; email unique, stored lower case). A user
+      created with a temporary password must change it at the next login before continuing
+      (a "change password" page in the login flow; a `password_change_required` column on
+      `user_account`). The temporary password is never returned or logged.
+      To decide: the admin types the temporary password (same 12–128 policy) or gatekeeper
+      generates it; whether it expires.
 - [ ] **Admin API — applications and clients:** CRUD of applications (code fixed after
       creation, soft delete) and of their OAuth2 clients (client id, redirect URIs, allowed
       scopes, public client with PKCE). The `gatekeeper` application can't be closed.
@@ -68,8 +81,10 @@ gatekeeper publicly
 - [ ] **Password reset (prod):** "forgot password" by email with a single-use, short-lived
       link. Needs an email sender (to decide: SMTP provider).
 - [ ] **Email verification:** a new user confirms their email before an admin can grant access.
-- [ ] **Admin UI:** a small web app (a gatekeeper client) for the admin API; until then the
-      admin API is used from Postman with the authorization code flow.
+- [ ] **Admin UI:** a small web app in its own repository (a client of the `gatekeeper`
+      application, logging in through gatekeeper's login page) for the admin API: users,
+      grants and roles, applications and clients. Until then the admin API is used from
+      Postman with the authorization code flow.
 - [ ] **Audit log:** who granted, revoked, deactivated, when (admin actions), stored and
       queryable.
 - [ ] **Service-to-service tokens:** client credentials grant for backends that call other
