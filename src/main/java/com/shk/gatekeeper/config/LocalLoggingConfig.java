@@ -14,8 +14,8 @@ import jakarta.servlet.http.HttpServletRequest;
  * Never active in production, where bodies must not be logged.
  * <p>
  * Even locally, requests that carry secrets are never logged: the login and signup pages,
- * anything about a password, and the OAuth2 endpoints (authorization codes, PKCE verifiers,
- * client secrets, tokens).
+ * anything about a password, and the OAuth2/OIDC endpoints (authorization codes, PKCE verifiers,
+ * client secrets, tokens; the ID token sent to /connect/logout; userinfo).
  */
 @Configuration
 @Profile("local")
@@ -33,6 +33,7 @@ public class LocalLoggingConfig {
 	/** Whether a request to this path can carry secrets, so it must never be logged. */
 	static boolean isSensitive(String path) {
 		return path.startsWith("/login") || path.startsWith("/signup") || path.startsWith("/oauth2/")
+				|| path.startsWith("/connect/") || path.startsWith("/userinfo")
 				|| path.toLowerCase().contains("password");
 	}
 

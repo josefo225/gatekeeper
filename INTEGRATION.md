@@ -30,11 +30,72 @@ This guide grows with each feature. Sections marked *(coming)* are not available
 
 ## Registering an app *(coming)*
 
-## Login flow (React and Capacitor) *(coming)*
+## Login flow (React and Capacitor)
 
-## Tokens and claims *(coming)*
+Standard **OAuth 2.1 authorization code + PKCE** with OpenID Connect. Use a certified
+OIDC/OAuth library (e.g. `oidc-client-ts` for React; for Capacitor, a library that opens the
+**system browser**, never an embedded WebView) instead of writing the flow by hand.
 
-## Validating tokens in a Spring resource server *(coming)*
+- **Discovery:** `{issuer}/.well-known/openid-configuration` lists every endpoint; libraries
+  configure themselves from it. Locally the issuer is `http://localhost:8081`.
+- **Client:** each app has a **public** client (no secret) registered in gatekeeper, with its
+  exact redirect URIs and post-logout redirect URIs. PKCE (`S256`) is **required**. There is
+  no consent screen (all apps are first-party). *(Registering clients: see "Registering an
+  app", coming with the admin API.)*
+- **Scopes:** `openid` always; add `profile` for `name` and `email` for `email` in the ID
+  token and `userinfo`.
+- **The flow:** the app sends the browser to `/oauth2/authorize`; gatekeeper shows its login
+  page if there's no gatekeeper session yet (one session serves every app), then redirects
+  back to the app's redirect URI with a `code` and the `state`. The app exchanges the code
+  at `/oauth2/token` with its `code_verifier`. A code works **once** and for a few minutes;
+  using it twice also **revokes the tokens issued from it**.
+- **Access token lifetime:** 10 minutes. **Refresh tokens for browser and Capacitor apps are
+  not available yet** (a later gatekeeper feature, done before the first app connects);
+  until then, when the token expires, start the flow again — gatekeeper's session makes it
+  return without asking for the password.
+- **Logout:** send the browser to `end_session_endpoint` (`/connect/logout`) with
+  `id_token_hint` (the ID token) and a registered `post_logout_redirect_uri`. It ends the
+  gatekeeper session (the user must log in again in every app) and returns to the app.
+- **CORS:** the token exchange happens from the app's origin. gatekeeper only accepts origins
+  in its `gatekeeper.cors.allowed-origins` setting (locally `http://localhost:5173`): ask for
+  each app's origins to be added.
+- Errors from these endpoints use the standard OAuth2 format (`{"error": "invalid_grant"}`),
+  not the Problem Details of gatekeeper's API.
+
+## Tokens and claims
+
+All tokens are JWTs signed with RS256. The public keys are at `/oauth2/jwks`; each token's
+header `kid` names the key that signed it.
+
+**Access token** (send it to your API as `Authorization: Bearer <token>`):
+
+| Claim | Value |
+|---|---|
+| `sub` | The **user id** (UUID). The only key to identify the user in your data. |
+| `aud` | Your **application code**, e.g. `mybudget`. A single value can be a plain string or a one-item array (both are valid JWT); libraries accept both. |
+| `roles` | The user's role names **in your application only**, e.g. `["USER"]`; `[]` if the user has no access yet. |
+| `scope` | The granted scopes, e.g. `["openid","profile","email"]`. |
+| `iss` | The issuer, e.g. `http://localhost:8081`. |
+| `iat`, `nbf`, `exp`, `jti` | Standard. `exp` is 10 minutes after `iat`. |
+
+No personal data in the access token. **ID token** (for the frontend only, never sent to APIs):
+`sub`, `aud` = the client id, `email` (scope `email`), `name` (scope `profile`), `sid`,
+`auth_time`. `userinfo` returns the same `sub`, `email` and `name`.
+
+## Validating tokens in a Spring resource server
+
+```properties
+# The issuer: Spring reads discovery and the JWKS from it, and checks iss, signature, exp.
+spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:8081
+# Your application code: tokens for other apps are rejected.
+spring.security.oauth2.resourceserver.jwt.audiences=mybudget
+```
+
+- The user id is `jwt.getSubject()` (a UUID string); store it as the user's id in your data.
+- Roles come from the `roles` claim. To use them with `hasRole(...)`, map them, e.g.
+  `JwtGrantedAuthoritiesConverter` with `setAuthoritiesClaimName("roles")` and
+  `setAuthorityPrefix("ROLE_")`.
+- Validate every request; never trust the frontend's copy of the claims.
 
 ## Error codes and translation
 

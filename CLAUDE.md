@@ -39,6 +39,10 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   token claims, roles, endpoints, errors, how to register an app), add it to
   [INTEGRATION.md](INTEGRATION.md) in the same change. That file is the guide for every app
   (backend and frontend) that connects to gatekeeper.
+- **Deployment notes.** When a feature adds something a deployment needs (a property, a
+  file, a secret, a database step, a network rule), add it to the checklist of the "README
+  and deployment guide" feature in [FEATURES.md](FEATURES.md) in the same change (or to
+  `README.md` once that feature is done), so no setting is forgotten when deploying.
 - **Temporary fixes are hardcoded** with a `TEMPORARY:` comment that explains what replaces
   them and when. Configuration properties and environment variables are only for settings
   that will stay.
@@ -100,15 +104,39 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   and catch the redirect back.
 - **Access token:** JWT, signed by gatekeeper, short-lived (`gatekeeper.token.access-ttl`,
   default 10 minutes). Claims: `sub` (user id), `aud` (the client's application code),
-  `roles` (the user's roles for that application only), standard `iss`, `iat`, `exp`. No
-  personal data beyond that (email and name go in the OIDC ID token / `userinfo`).
+  `roles` (the user's roles for that application only, `[]` without a grant), standard
+  `iss`, `iat`, `exp`. No personal data beyond that (email and name go in the OIDC ID token /
+  `userinfo`, by scope). Added by `TokenClaimsCustomizer`; a client with no application
+  gets no token. Spring stores the TTL **per client**: it is set from the property when a
+  client is registered.
+- **Claims are stored as JSON** (Spring keeps every token's claims in `oauth2_authorization`
+  and reads them back for code reuse checks, `userinfo`, logout and refresh). Its Jackson
+  allowlist refuses the JDK's immutable collections: in claims use `ArrayList`/`HashMap`,
+  **never `List.of`, `Set.of`, `Map.of` or `List.copyOf`**, and test new claims with a
+  round trip through `SecurityJacksonModules` (see `TokenClaimsCustomizerTest`).
+- **Clients** are public (no secret), PKCE required, no consent screen (first-party apps),
+  stored in Spring's `oauth2_registered_client` and linked to their application in
+  `application_client`. Until the admin API for clients, the `local` profile registers a
+  `postman` client at startup (`LocalClientsInitializer`, `TEMPORARY`).
 - **Refresh token:** rotated on every use (a used refresh token can't be reused). Every
   refresh checks again that the user is active and still has a grant: revoking access or
   deactivating a user takes effect at the next refresh (within the access token's TTL).
-  Instant revocation is not supported for now.
-- **Signing keys:** RSA, published at `/oauth2/jwks`. Keys must survive restarts (otherwise
-  every issued token breaks): loaded from configuration, never generated at startup outside
-  local development.
+  Instant revocation is not supported for now. Spring doesn't give refresh tokens to public
+  clients: the "Refresh tokens for public clients" feature extends it (its own extension
+  points, no backend-for-frontend).
+- **Signing keys:** RSA, published at `/oauth2/jwks` with the key's thumbprint as `kid`. Keys
+  must survive restarts (otherwise every issued token breaks): two PEM files
+  (`gatekeeper.jwt.public-key` X.509, `gatekeeper.jwt.private-key` PKCS#8; no keystore),
+  startup fails if they are missing or don't match. Only the `local` profile generates a key
+  at startup.
+- **Two security filter chains:** the OAuth2/OIDC endpoints (`AuthorizationServerConfig`,
+  order 1, with CORS from `gatekeeper.cors.allowed-origins`) and everything else
+  (`SecurityConfig`, order 2: pages and form login).
+- **Testing the login flow** locally: Playwright with its own Chromium (no profile), started
+  with `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost` so redirects to external
+  callbacks (e.g. Postman's) never leave the machine; read the code from the `request` event.
+  Playwright's request interception does **not** apply to redirect hops: never rely on it to
+  block them.
 - **Apps validate tokens** as OAuth2 resource servers with `issuer-uri` = gatekeeper's issuer,
   check `aud` = their application code, and read the user id from `sub`.
 - **gatekeeper protects its own API the same way:** `/api/v1/**` is a resource server that

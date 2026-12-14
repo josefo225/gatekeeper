@@ -32,15 +32,17 @@ gatekeeper publicly
       the user back to the app after login). Login with `DelegatingPasswordEncoder`, inactive
       users can't log in, no user enumeration in errors. Until the authorization server
       exists, a successful login shows a temporary "You are logged in" page.
-- [ ] **Authorization server:** Spring Authorization Server with registered clients from the
-      database, authorization code + PKCE, OIDC discovery and `userinfo`, JWKS. Access token
-      JWT with `sub`, `aud` (application code) and `roles` (only that application's),
-      configurable TTL (default 10 minutes). Refresh tokens rotated on every use, also for
-      public (browser and Capacitor) clients. Signing key loaded from configuration (keystore
-      path and password by environment variables; a dev key for the `local` profile).
-      Logout: OIDC RP-initiated logout ends the gatekeeper session and returns to the app.
-      To decide: how to issue refresh tokens to public clients (Spring Authorization Server
-      doesn't by default) — customization vs a backend-for-frontend.
+- [x] **Authorization server:** Spring Authorization Server with registered clients,
+      authorizations and consents in the database, authorization code + PKCE, no consent
+      screen (first-party apps), OIDC discovery, `userinfo` and RP-initiated logout
+      (`/connect/logout` ends the gatekeeper session and returns to the app), JWKS. Access
+      token JWT with `sub`, `aud` (the client's application code) and `roles` (only that
+      application's; `[]` without a grant), TTL from `gatekeeper.token.access-ttl` (default
+      10 minutes, set on each client when it is registered). ID token with `email` and `name`.
+      Signing key from two PEM files (`gatekeeper.jwt.private-key` / `public-key`); the
+      `local` profile generates one at startup. CORS for the OAuth2 endpoints from
+      `gatekeeper.cors.allowed-origins`. A `TEMPORARY` public `postman` client registered at
+      startup in the `local` profile until the admin API for clients exists.
 - [ ] **Access check:** a token is only issued (and refreshed) when the user is active and has
       a grant for the client's application; otherwise the "waiting for access" page (a
       Thymeleaf page, not an error). Revoking a grant or deactivating a user takes effect at
@@ -73,6 +75,14 @@ gatekeeper publicly
 - [ ] **Admin API — grants:** grant access to an application with roles, change the roles,
       revoke (`/users/{id}/access/{applicationCode}`). An admin can't remove their own `ADMIN`
       on `gatekeeper` if they are the last admin.
+- [ ] **Refresh tokens for public clients:** browser and Capacitor clients (public, PKCE) get
+      refresh tokens, rotated on every use, and can refresh and revoke them. Spring
+      Authorization Server refuses this by default (its refresh token generator skips public
+      clients, and its token endpoint only accepts public clients for the PKCE code exchange):
+      extend it through its own extension points (a refresh token generator and a public
+      client authentication for the refresh and revoke requests), no custom crypto or token
+      format. Chosen over a backend-for-frontend, which would complicate every app.
+      To decide: the refresh token TTL (sliding, e.g. 30 days).
 - [ ] **Integration guide and first app:** complete `INTEGRATION.md` (register an app and its
       clients, login flow for React and Capacitor, token claims, how a Spring resource server
       validates `iss`/`aud` and reads `sub` and `roles`, error codes). Register `mybudget` and
@@ -83,6 +93,32 @@ gatekeeper publicly
       known emails.
 - [ ] **Password reset (prod):** "forgot password" by email with a single-use, short-lived
       link. Needs an email sender (to decide: SMTP provider).
+- [ ] **README and deployment guide (prod):** a `README.md` with what the project is, how to
+      run it locally, and **every step and setting needed to deploy it**, so no property or
+      configuration is forgotten. Every feature that adds something a deployment needs adds
+      it to this checklist. So far:
+      - Runtime: Java 25; build with `./gradlew bootJar`.
+      - Database: own PostgreSQL database `gatekeeper`; run `sql/script.sql` once on the
+        empty database (creates the schema, the `unaccent` extension, initial data); later
+        schema changes are the one-off SQL commands listed in each PR. `DB_URL` **must**
+        end in `?currentSchema=gatekeeper`; `DB_USERNAME`, `DB_PASSWORD`.
+      - Issuer: `spring.security.oauth2.authorizationserver.issuer` = the exact public HTTPS
+        URL. Behind a reverse proxy, check that redirects keep `https`
+        (`server.forward-headers-strategy`).
+      - Signing key: create the two PEM files with OpenSSL
+        (`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out private.pem`,
+        `openssl pkey -in private.pem -pubout -out public.pem`), private key readable only
+        by gatekeeper and never in the repository, **backed up** (losing it invalidates every
+        token); set `gatekeeper.jwt.public-key` / `gatekeeper.jwt.private-key` (`file:...`).
+      - CORS: `gatekeeper.cors.allowed-origins` = the apps' browser origins.
+      - Optional: `gatekeeper.token.access-ttl` (default 10 minutes).
+      - First admin: created by the script; its generated password goes to the owner's
+        password manager and is changed at the first login.
+      - Management port `8091` never public; never activate the `local` profile.
+      - JSON logs: `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`.
+      - Don't expose gatekeeper publicly before every **(prod)** feature is done.
+      To decide: how settings are provided (an external `application.properties`, Spring's
+      environment variables, …), together with the deployment target.
 - [ ] **Email verification:** a new user confirms their email before an admin can grant access.
 - [ ] **Admin UI:** a small web app in its own repository (a client of the `gatekeeper`
       application, logging in through gatekeeper's login page) for the admin API: users,
@@ -102,6 +138,11 @@ gatekeeper publicly
       a form body that isn't valid UTF-8), the client gets 400 but `RequestLoggingFilter`
       logs 500, because it treats any exception escaping the chain as a 500. Log the status
       the client really gets.
+- [ ] **Cleanup of expired authorizations:** Spring Authorization Server never deletes rows
+      from `oauth2_authorization`; delete the ones whose tokens and codes have all expired, on
+      a schedule.
+- [ ] **Signing key rotation:** publish a new key next to the old one in `/oauth2/jwks`, sign
+      with the new one, remove the old one once every token it signed has expired.
 
 ## Not planned
 

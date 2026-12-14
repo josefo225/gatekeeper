@@ -4,9 +4,8 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * TEMPORARY: where a successful login lands when the user didn't come from an app. Until the
- * "Authorization server" feature, logins only happen here, so this page just confirms it.
- * That feature replaces it (users then always arrive from an app and go back to it).
+ * Where a login lands when the user opened gatekeeper directly instead of coming from an app
+ * (users coming from an app go back to it). Just confirms the login and offers logout.
  */
 @Controller
 public class HomeController {

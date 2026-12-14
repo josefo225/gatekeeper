@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "gatekeeper",
-    "description": "gatekeeper identity service API. Import in Postman (Import > file). Set the variables for other environments. Requests use OAuth2 authorization code + PKCE (configured on the collection): open the collection's Authorization tab and click 'Get New Access Token'. The client is registered in a later feature.",
+    "description": "gatekeeper identity service API. Import in Postman (Import > file). Set the variables for other environments. Requests use OAuth2 authorization code + PKCE (configured on the collection): open the collection's Authorization tab and click 'Get New Access Token'; Postman opens gatekeeper's login page in your browser and gets the token back through its callback (https://oauth.pstmn.io/v1/callback). With the local profile, gatekeeper registers the 'postman' client (public, PKCE) at startup. Access tokens last 10 minutes; get a new one when they expire.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -11,7 +11,8 @@
       { "key": "authUrl", "value": "{{issuerUrl}}/oauth2/authorize", "type": "string" },
       { "key": "accessTokenUrl", "value": "{{issuerUrl}}/oauth2/token", "type": "string" },
       { "key": "clientId", "value": "{{clientId}}", "type": "string" },
-      { "key": "scope", "value": "openid", "type": "string" },
+      { "key": "scope", "value": "openid profile email", "type": "string" },
+      { "key": "redirect_uri", "value": "https://oauth.pstmn.io/v1/callback", "type": "string" },
       { "key": "challengeAlgorithm", "value": "S256", "type": "string" },
       { "key": "useBrowser", "value": true, "type": "boolean" },
       { "key": "client_authentication", "value": "body", "type": "string" },
@@ -23,9 +24,53 @@
     { "key": "issuerUrl", "value": "http://localhost:8081" },
     { "key": "baseUrl", "value": "http://localhost:8081/api/v1" },
     { "key": "managementUrl", "value": "http://localhost:8091/actuator" },
-    { "key": "clientId", "value": "gatekeeper-postman" }
+    { "key": "clientId", "value": "postman" }
   ],
   "item": [
+    {
+      "name": "OAuth2 / OIDC",
+      "description": "Spring Authorization Server's standard endpoints. Errors use the OAuth2 format ({\"error\": ...}), not Problem Details.",
+      "item": [
+        {
+          "name": "Discovery (OpenID configuration)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": {
+              "raw": "{{issuerUrl}}/.well-known/openid-configuration",
+              "host": ["{{issuerUrl}}"],
+              "path": [".well-known", "openid-configuration"]
+            },
+            "description": "Issuer and every endpoint URL. Apps' resource servers read it at startup (issuer-uri)."
+          }
+        },
+        {
+          "name": "JWKS (public signing keys)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": {
+              "raw": "{{issuerUrl}}/oauth2/jwks",
+              "host": ["{{issuerUrl}}"],
+              "path": ["oauth2", "jwks"]
+            },
+            "description": "The public keys that verify token signatures (never the private key)."
+          }
+        },
+        {
+          "name": "Userinfo",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{issuerUrl}}/userinfo",
+              "host": ["{{issuerUrl}}"],
+              "path": ["userinfo"]
+            },
+            "description": "The logged-in user: sub (user id), plus email and name for the email and profile scopes. Uses the collection's access token."
+          }
+        }
+      ]
+    },
     {
       "name": "Monitoring",
       "auth": { "type": "noauth" },

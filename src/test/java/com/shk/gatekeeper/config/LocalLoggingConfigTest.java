@@ -43,7 +43,7 @@ class LocalLoggingConfigTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {"/login", "/signup", "/oauth2/token", "/oauth2/authorize", "/api/v1/me/password",
-			"/reset-Password"})
+			"/reset-Password", "/connect/logout", "/userinfo"})
 	void sensitivePaths(String path) {
 		assertThat(LocalLoggingConfig.isSensitive(path)).isTrue();
 	}
