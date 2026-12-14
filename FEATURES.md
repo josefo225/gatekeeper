@@ -47,7 +47,7 @@ also holds everything required before exposing it (security and the deployment g
       `local` profile generates one at startup. CORS for the OAuth2 endpoints from
       `gatekeeper.cors.allowed-origins`. A `TEMPORARY` public `postman` client registered at
       startup in the `local` profile until the admin API for clients exists.
-- [ ] **Access check:** a token is only issued (and refreshed) when the user is active and has
+- [x] **Access check:** a token is only issued (and refreshed) when the user is active and has
       a grant for the client's application; otherwise the "waiting for access" page (a
       Thymeleaf page, not an error). Revoking a grant or deactivating a user takes effect at
       the next refresh.

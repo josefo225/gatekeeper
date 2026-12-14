@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Waiting for access - gatekeeper</title>
+	<link rel="stylesheet" th:href="@{/css/gatekeeper.css}">
+</head>
+<body>
+<main class="card">
+	<h1>Waiting for access</h1>
+	<p>Your account doesn't have access to this application yet. An administrator has to grant it.</p>
+	<p>Try again later, or log out to use another account.</p>
+
+	<!-- Spring Security's default logout (POST /logout with the CSRF token). -->
+	<form th:action="@{/logout}" method="post">
+		<button type="submit">Log out</button>
+	</form>
+</main>
+</body>
+</html>

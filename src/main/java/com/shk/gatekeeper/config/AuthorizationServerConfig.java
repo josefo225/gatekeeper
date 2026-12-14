@@ -11,6 +11,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationConsentService;
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsentService;
@@ -19,10 +20,13 @@ import org.springframework.security.oauth2.server.authorization.client.JdbcRegis
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.oauth2.server.authorization.web.OAuth2AuthorizationEndpointFilter;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import com.shk.gatekeeper.service.AccessService;
 
 /**
  * gatekeeper as an OAuth 2.1 / OpenID Connect authorization server (Spring Authorization
@@ -40,7 +44,8 @@ public class AuthorizationServerConfig {
 	/** The OAuth2/OIDC endpoints only; runs before the pages' chain. */
 	@Bean
 	@Order(1)
-	SecurityFilterChain authorizationServerSecurityFilterChain(HttpSecurity http) throws Exception {
+	SecurityFilterChain authorizationServerSecurityFilterChain(HttpSecurity http,
+			RegisteredClientRepository registeredClientRepository, AccessService accessService) throws Exception {
 		http
 				.oauth2AuthorizationServer(authorizationServer -> {
 					http.securityMatcher(authorizationServer.getEndpointsMatcher());
@@ -51,6 +56,9 @@ public class AuthorizationServerConfig {
 				.oauth2ResourceServer(resourceServer -> resourceServer.jwt(Customizer.withDefaults()))
 				// Browser apps call the token endpoint (and userinfo, revoke) from their origin.
 				.cors(Customizer.withDefaults())
+				// A logged-in user without access to the app sees the "waiting for access" page.
+				.with(new AccessPendingConfigurer(new AccessPendingFilter(registeredClientRepository, accessService)),
+						Customizer.withDefaults())
 				// A browser that isn't logged in yet goes to the login page, then back here.
 				.exceptionHandling(exceptions -> exceptions.defaultAuthenticationEntryPointFor(
 						new LoginUrlAuthenticationEntryPoint("/login"), htmlRequests()));
@@ -96,5 +104,25 @@ public class AuthorizationServerConfig {
 		MediaTypeRequestMatcher matcher = new MediaTypeRequestMatcher(MediaType.TEXT_HTML);
 		matcher.setIgnoredMediaTypes(Set.of(MediaType.ALL));
 		return matcher;
+	}
+
+	/**
+	 * Puts {@link AccessPendingFilter} right before Spring's authorization endpoint. Spring adds its
+	 * endpoint filters only when the chain is built, so this runs then too (after Spring's
+	 * configurer, which was added first); adding the filter directly in the chain's method is too
+	 * early to place it relative to the endpoint.
+	 */
+	static final class AccessPendingConfigurer extends AbstractHttpConfigurer<AccessPendingConfigurer, HttpSecurity> {
+
+		private final AccessPendingFilter filter;
+
+		AccessPendingConfigurer(AccessPendingFilter filter) {
+			this.filter = filter;
+		}
+
+		@Override
+		public void configure(HttpSecurity http) {
+			http.addFilterBefore(filter, OAuth2AuthorizationEndpointFilter.class);
+		}
 	}
 }
