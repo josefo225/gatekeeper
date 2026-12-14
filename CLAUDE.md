@@ -145,7 +145,13 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
 - No Flyway or Liquibase: the whole schema lives in one script, `sql/script.sql`, edited in
   place. Spring Authorization Server's tables (`oauth2_registered_client`,
   `oauth2_authorization`, `oauth2_authorization_consent`) are copied from its official
-  schema into the same script. Hibernate runs with `ddl-auto=validate`.
+  schema into the same script, with the changes the official files ask for on PostgreSQL
+  (`blob` → `text`, `timestamp` → `timestamptz`); never add columns to them. Hibernate runs
+  with `ddl-auto=validate`.
+- **Tables:** `user_account` (the `User` entity: `user` is reserved in PostgreSQL),
+  `application`, `application_client` (links each Spring registered client to its
+  application) and `user_access` (one row per user and application; roles in a `TEXT[]`
+  column, mapped as `List<String>`, always replaced as a whole list; revoking deletes the row).
 - Locally, PostgreSQL runs in Docker via `compose.yaml` (own container, bound to
   `127.0.0.1:5433`, so it doesn't clash with mybudget's on `5432`). `compose.yaml` runs the
   script **only when the data volume is empty**: give every change to `script.sql` as a
