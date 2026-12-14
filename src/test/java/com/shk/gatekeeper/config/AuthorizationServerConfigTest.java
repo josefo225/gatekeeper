@@ -1,0 +1,146 @@
+package com.shk.gatekeeper.config;
+
+import static org.hamcrest.Matchers.hasItem;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Duration;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.security.oauth2.server.authorization.autoconfigure.servlet.OAuth2AuthorizationServerAutoConfiguration;
+import org.springframework.boot.security.oauth2.server.authorization.autoconfigure.servlet.OAuth2AuthorizationServerJwtAutoConfiguration;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsentService;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import com.nimbusds.jose.jwk.source.JWKSource;
+import com.nimbusds.jose.proc.SecurityContext;
+import com.shk.gatekeeper.controller.LoginController;
+import com.shk.gatekeeper.repository.UserRepository;
+import com.shk.gatekeeper.service.UserService;
+
+/**
+ * The OAuth2/OIDC endpoints and their security: discovery, JWKS, the login redirect, PKCE,
+ * userinfo and CORS. Clients and authorizations are mocked (no database); the key is generated.
+ */
+@WebMvcTest(controllers = LoginController.class)
+@Import({ AuthorizationServerConfig.class, SecurityConfig.class, UserService.class,
+		AuthorizationServerConfigTest.TestKey.class })
+@ImportAutoConfiguration({ OAuth2AuthorizationServerAutoConfiguration.class,
+		OAuth2AuthorizationServerJwtAutoConfiguration.class })
+@TestPropertySource(properties = "gatekeeper.cors.allowed-origins=http://localhost:5173")
+class AuthorizationServerConfigTest {
+
+	private static final String ISSUER = "http://localhost:8081";
+	private static final String AUTHORIZE = "/oauth2/authorize?response_type=code&client_id=postman"
+			+ "&redirect_uri=https://oauth.pstmn.io/v1/callback&scope=openid&state=xyz";
+	private static final String PKCE = "&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+			+ "&code_challenge_method=S256";
+
+	@TestConfiguration
+	static class TestKey {
+		@Bean
+		JWKSource<SecurityContext> jwkSource() throws Exception {
+			return JwkConfig.generatedJwkSource();
+		}
+	}
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@MockitoBean
+	private RegisteredClientRepository registeredClientRepository;
+
+	@MockitoBean
+	private OAuth2AuthorizationService authorizationService;
+
+	@MockitoBean
+	private OAuth2AuthorizationConsentService authorizationConsentService;
+
+	@MockitoBean
+	private UserRepository userRepository;
+
+	@Test
+	void discoveryPublishesTheIssuerAndTheEndpoints() throws Exception {
+		mockMvc.perform(get("/.well-known/openid-configuration"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.issuer").value(ISSUER))
+				.andExpect(jsonPath("$.authorization_endpoint").value(ISSUER + "/oauth2/authorize"))
+				.andExpect(jsonPath("$.token_endpoint").value(ISSUER + "/oauth2/token"))
+				.andExpect(jsonPath("$.jwks_uri").value(ISSUER + "/oauth2/jwks"))
+				.andExpect(jsonPath("$.userinfo_endpoint").value(ISSUER + "/userinfo"))
+				.andExpect(jsonPath("$.end_session_endpoint").value(ISSUER + "/connect/logout"))
+				.andExpect(jsonPath("$.code_challenge_methods_supported", hasItem("S256")));
+	}
+
+	@Test
+	void jwksPublishesOnlyThePublicKey() throws Exception {
+		mockMvc.perform(get("/oauth2/jwks"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.keys.length()").value(1))
+				.andExpect(jsonPath("$.keys[0].kty").value("RSA"))
+				.andExpect(jsonPath("$.keys[0].kid").isNotEmpty())
+				.andExpect(jsonPath("$.keys[0].d").doesNotExist())
+				.andExpect(jsonPath("$.keys[0].p").doesNotExist());
+	}
+
+	@Test
+	void authorizeWithoutASessionGoesToTheLoginPage() throws Exception {
+		when(registeredClientRepository.findByClientId("postman")).thenReturn(LocalClientsInitializer.postmanClient(Duration.ofMinutes(10)));
+
+		mockMvc.perform(get(AUTHORIZE + PKCE).accept(MediaType.TEXT_HTML))
+				.andExpect(status().isFound())
+				.andExpect(redirectedUrl("/login"));
+	}
+
+	@Test
+	void authorizeWithoutPkceIsRefused() throws Exception {
+		when(registeredClientRepository.findByClientId("postman")).thenReturn(LocalClientsInitializer.postmanClient(Duration.ofMinutes(10)));
+
+		mockMvc.perform(get(AUTHORIZE).accept(MediaType.TEXT_HTML))
+				.andExpect(status().isFound())
+				.andExpect(header().string(HttpHeaders.LOCATION,
+						org.hamcrest.Matchers.containsString("error=invalid_request")));
+	}
+
+	@Test
+	void userinfoNeedsAnAccessToken() throws Exception {
+		mockMvc.perform(get("/userinfo")).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void corsAllowsOnlyTheConfiguredOrigins() throws Exception {
+		mockMvc.perform(options("/oauth2/token")
+				.header(HttpHeaders.ORIGIN, "http://localhost:5173")
+				.header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST"))
+				.andExpect(status().isOk())
+				.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173"));
+
+		mockMvc.perform(options("/oauth2/token")
+				.header(HttpHeaders.ORIGIN, "https://evil.example.com")
+				.header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST"))
+				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	void thePagesKeepTheirOwnChain() throws Exception {
+		mockMvc.perform(get("/login")).andExpect(status().isOk());
+		mockMvc.perform(get("/")).andExpect(redirectedUrl("/login"));
+	}
+}
