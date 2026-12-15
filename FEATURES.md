@@ -51,7 +51,7 @@ also holds everything required before exposing it (security and the deployment g
       a grant for the client's application; otherwise the "waiting for access" page (a
       Thymeleaf page, not an error). Revoking a grant or deactivating a user takes effect at
       the next refresh.
-- [ ] **First admin:** created by `sql/script.sql`, no startup code and no environment
+- [x] **First admin:** created by `sql/script.sql`, no startup code and no environment
       variables: an `INSERT` of the admin user (generic email `admin@gatekeeper.local`, bcrypt
       hash of a long random password generated for it, kept in the owner's password manager)
       and its `ADMIN` grant on `gatekeeper`. Once the "Admin API — create and edit users"
@@ -116,7 +116,10 @@ also holds everything required before exposing it (security and the deployment g
       - CORS: `gatekeeper.cors.allowed-origins` = the apps' browser origins.
       - Optional: `gatekeeper.token.access-ttl` (default 10 minutes).
       - First admin: created by the script; its generated password goes to the owner's
-        password manager and is changed at the first login.
+        password manager and is changed at the first login. Until the "Admin API — create
+        and edit users" feature adds `password_change_required`, nothing forces the change
+        and the repository's hash stays valid: change the admin's password right after the
+        first deployment.
       - Management port `8091` never public; never activate the `local` profile.
       - JSON logs: `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`.
       - Don't expose gatekeeper publicly before every Phase 1 feature is done.
