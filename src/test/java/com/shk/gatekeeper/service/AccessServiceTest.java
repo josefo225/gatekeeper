@@ -112,6 +112,19 @@ class AccessServiceTest {
 	}
 
 	@Test
+	void aClientOfAClosedApplicationIsInvalid() {
+		Application closed = mybudget();
+		closed.setActive(false);
+		when(applicationRepository.findByRegisteredClientId(CLIENT)).thenReturn(Optional.of(closed));
+
+		assertThatThrownBy(() -> service.findAccess(USER_ID, CLIENT))
+				.isInstanceOf(OAuth2AuthenticationException.class)
+				.extracting(e -> ((OAuth2AuthenticationException) e).getError().getErrorCode())
+				.isEqualTo("invalid_client");
+		verifyNoInteractions(userRepository, userAccessRepository);
+	}
+
+	@Test
 	void aClientWithoutAnApplicationIsInvalid() {
 		when(applicationRepository.findByRegisteredClientId(CLIENT)).thenReturn(Optional.empty());
 

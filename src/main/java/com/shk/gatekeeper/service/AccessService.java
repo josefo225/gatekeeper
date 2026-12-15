@@ -81,12 +81,16 @@ public class AccessService {
 	 * not the {@code client_id}); empty when the user is inactive, unknown or has no grant.
 	 *
 	 * @throws OAuth2AuthenticationException {@code invalid_client} if the client belongs to no
-	 *         application: such a client can't get tokens
+	 *         application, or to a closed one: such a client can't get tokens
 	 */
 	public Optional<ClientAccess> findAccess(UUID userId, String registeredClientId) {
 		Application application = applicationRepository.findByRegisteredClientId(registeredClientId)
 				.orElseThrow(() -> new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_CLIENT,
 						"The client does not belong to any application", null)));
+		if (!application.isActive()) {
+			throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_CLIENT,
+					"The client's application is closed", null));
+		}
 		boolean active = userRepository.findById(userId).map(user -> user.isActive()).orElse(false);
 		if (!active) {
 			return Optional.empty();

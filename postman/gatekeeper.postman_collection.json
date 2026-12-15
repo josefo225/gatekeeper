@@ -26,7 +26,8 @@
     { "key": "managementUrl", "value": "http://localhost:8091/actuator" },
     { "key": "clientId", "value": "postman" },
     { "key": "userId", "value": "" },
-    { "key": "applicationCode", "value": "gatekeeper" }
+    { "key": "applicationCode", "value": "gatekeeper" },
+    { "key": "appClientId", "value": "postman" }
   ],
   "item": [
     {
@@ -162,6 +163,155 @@
               "path": ["users", "{{userId}}", "access", "{{applicationCode}}"]
             },
             "description": "204. Deletes the grant. 404 access.notFound; 422 access.lastAdmin."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Applications",
+      "description": "Admin API: applications (the tokens' aud), identified by their code. Needs ADMIN on gatekeeper. Uses the collection variable applicationCode.",
+      "item": [
+        {
+          "name": "List applications",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/applications?page=0&size=20&sort=code,asc",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications"],
+              "query": [
+                { "key": "name", "value": "", "disabled": true },
+                { "key": "active", "value": "true", "disabled": true },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "20" },
+                { "key": "sort", "value": "code,asc" }
+              ]
+            },
+            "description": "Paged. Filters (optional): name (part of the code or name, ignoring case and accents), active. page, size, sort (default code)."
+          }
+        },
+        {
+          "name": "Get application",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationCode}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications", "{{applicationCode}}"]
+            },
+            "description": "One application. 404 application.notFound."
+          }
+        },
+        {
+          "name": "Create application",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"mybudget\",\n  \"name\": \"My Budget\"\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/applications",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications"]
+            },
+            "description": "201. code: lower case letters, digits and -, starting with a letter; never changes. 422 application.codeTaken."
+          }
+        },
+        {
+          "name": "Rename application",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"My Budget\",\n  \"version\": 0\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationCode}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications", "{{applicationCode}}"]
+            },
+            "description": "Only the name; send the version you read (409 conflict.version otherwise)."
+          }
+        },
+        {
+          "name": "Close / reopen application",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"active\": false,\n  \"version\": 0\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationCode}}/active",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications", "{{applicationCode}}", "active"]
+            },
+            "description": "Soft delete: a closed application's clients get no tokens; grants are kept. gatekeeper can't be closed (422 application.gatekeeperRequired)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Clients",
+      "description": "Admin API: an application's OAuth2 clients (always public, PKCE, no consent screen). Needs ADMIN on gatekeeper. Uses the collection variables applicationCode and appClientId.",
+      "item": [
+        {
+          "name": "List clients",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationCode}}/clients",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications", "{{applicationCode}}", "clients"]
+            },
+            "description": "A plain array, sorted by clientId."
+          }
+        },
+        {
+          "name": "Get client",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationCode}}/clients/{{appClientId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications", "{{applicationCode}}", "clients", "{{appClientId}}"]
+            },
+            "description": "One client. 404 client.notFound (also when it belongs to another application)."
+          }
+        },
+        {
+          "name": "Register client",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"clientId\": \"mybudget-web\",\n  \"name\": \"My Budget (web)\",\n  \"redirectUris\": [\n    \"https://budget.example.com/callback\"\n  ],\n  \"postLogoutRedirectUris\": [\n    \"https://budget.example.com/\"\n  ],\n  \"scopes\": [\n    \"openid\",\n    \"profile\",\n    \"email\"\n  ]\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationCode}}/clients",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications", "{{applicationCode}}", "clients"]
+            },
+            "description": "201. Redirect URIs: https, http only on localhost, or a private scheme with a dot (com.example.app:/callback). Scopes: openid (required), profile, email. 422 client.clientIdTaken, client.invalidRedirectUri, client.invalidScope, application.inactive."
+          }
+        },
+        {
+          "name": "Update client",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"My Budget (web)\",\n  \"redirectUris\": [\n    \"https://budget.example.com/callback\"\n  ],\n  \"postLogoutRedirectUris\": [\n    \"https://budget.example.com/\"\n  ],\n  \"scopes\": [\n    \"openid\",\n    \"profile\",\n    \"email\"\n  ]\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationCode}}/clients/{{appClientId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications", "{{applicationCode}}", "clients", "{{appClientId}}"]
+            },
+            "description": "Replaces name, URIs and scopes (no version: the last change wins)."
+          }
+        },
+        {
+          "name": "Delete client",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationCode}}/clients/{{appClientId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications", "{{applicationCode}}", "clients", "{{appClientId}}"]
+            },
+            "description": "204. Final: the client and its stored authorizations are deleted."
           }
         }
       ]

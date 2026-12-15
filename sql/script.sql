@@ -186,3 +186,30 @@ INSERT INTO user_access (user_id, application_id, roles, created_at, updated_at,
 SELECT '1f3b3809-1bb4-4e6e-93f1-c3271a86c8a2', id, '{ADMIN}', now(), now(), 'system'
 FROM application
 WHERE code = 'gatekeeper';
+
+-- The "postman" client of the gatekeeper application: how the admin API is used (from Postman,
+-- with the authorization code flow + PKCE) until the Admin UI exists, in every environment;
+-- every other client is registered through the admin API. Public (no secret), PKCE required, no
+-- consent screen, 10-minute access tokens. Its codes go to Postman's callback page: useless
+-- without the PKCE verifier, which stays in Postman. Delete it through the admin API once it is
+-- no longer needed. The settings are Spring Authorization Server's JSON format.
+INSERT INTO oauth2_registered_client (id, client_id, client_name, client_authentication_methods,
+                                      authorization_grant_types, redirect_uris, post_logout_redirect_uris,
+                                      scopes, client_settings, token_settings)
+VALUES ('9555dadd-3c41-4c11-8d87-7b4c994247cb', 'postman', 'Postman', 'none', 'authorization_code',
+        'https://oauth.pstmn.io/v1/callback', 'https://oauth.pstmn.io/v1/callback', 'openid,profile,email',
+        '{"@class":"java.util.Collections$UnmodifiableMap","settings.client.require-proof-key":true,'
+        '"settings.client.require-authorization-consent":false}',
+        '{"@class":"java.util.Collections$UnmodifiableMap","settings.token.reuse-refresh-tokens":true,'
+        '"settings.token.x509-certificate-bound-access-tokens":false,'
+        '"settings.token.id-token-signature-algorithm":["org.springframework.security.oauth2.jose.jws.SignatureAlgorithm","RS256"],'
+        '"settings.token.access-token-time-to-live":["java.time.Duration","PT10M"],'
+        '"settings.token.access-token-format":{"@class":"org.springframework.security.oauth2.server.authorization.settings.OAuth2TokenFormat","value":"self-contained"},'
+        '"settings.token.refresh-token-time-to-live":["java.time.Duration","PT1H"],'
+        '"settings.token.authorization-code-time-to-live":["java.time.Duration","PT5M"],'
+        '"settings.token.device-code-time-to-live":["java.time.Duration","PT5M"]}');
+
+INSERT INTO application_client (registered_client_id, application_id)
+SELECT '9555dadd-3c41-4c11-8d87-7b4c994247cb', id
+FROM application
+WHERE code = 'gatekeeper';

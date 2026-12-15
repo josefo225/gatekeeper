@@ -2,7 +2,6 @@ package com.shk.gatekeeper.repository;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,10 +30,10 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
 	default Page<User> search(String name, String email, Boolean active, Boolean hasAccess, Pageable pageable) {
 		List<Specification<User>> filters = new ArrayList<>();
 		if (name != null) {
-			filters.add(contains("name", name));
+			filters.add(TextSearch.contains("name", name));
 		}
 		if (email != null) {
-			filters.add(contains("email", email));
+			filters.add(TextSearch.contains("email", email));
 		}
 		if (active != null) {
 			filters.add((root, query, cb) -> cb.equal(root.get("active"), active));
@@ -43,25 +42,5 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
 			filters.add((root, query, cb) -> hasAccess ? cb.isNotEmpty(root.get("access")) : cb.isEmpty(root.get("access")));
 		}
 		return findAll(Specification.allOf(filters), pageable);
-	}
-
-	/**
-	 * Part of a text column, ignoring case and accents. {@code unaccent} lives in the
-	 * {@code public} schema, which isn't on the connection's search path.
-	 */
-	private static Specification<User> contains(String attribute, String value) {
-		return (root, query, cb) -> cb.like(
-				cb.function("public.unaccent", String.class, cb.lower(root.get(attribute))),
-				cb.function("public.unaccent", String.class, cb.literal(likePattern(value))),
-				'\\');
-	}
-
-	/** {@code %value%} in lower case, with the user's {@code %}, {@code _} and {@code \} matched literally. */
-	static String likePattern(String value) {
-		String escaped = value.toLowerCase(Locale.ROOT)
-				.replace("\\", "\\\\")
-				.replace("%", "\\%")
-				.replace("_", "\\_");
-		return "%" + escaped + "%";
 	}
 }

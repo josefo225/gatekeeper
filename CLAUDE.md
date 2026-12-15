@@ -122,9 +122,19 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   **never `List.of`, `Set.of`, `Map.of` or `List.copyOf`**, and test new claims with a
   round trip through `SecurityJacksonModules` (see `TokenClaimsCustomizerTest`).
 - **Clients** are public (no secret), PKCE required, no consent screen (first-party apps),
-  stored in Spring's `oauth2_registered_client` and linked to their application in
-  `application_client`. Until the admin API for clients, the `local` profile registers a
-  `postman` client at startup (`LocalClientsInitializer`, `TEMPORARY`).
+  stored in Spring's `oauth2_registered_client` (through `RegisteredClientRepository`) and
+  linked to their application in `application_client`; registered through the admin API
+  (`ClientService`). That table has no version and can't hold an "active" flag: client
+  updates are last-write-wins and deleting is final (it also deletes the client's
+  `oauth2_authorization` rows, which Spring can't read without their client). Redirect URIs
+  are exact: `https`, `http` only on loopback, or a private scheme with a dot; no commas
+  (Spring stores lists comma separated). A closed application's clients get no tokens
+  (`invalid_client`, in `AccessService`).
+- **Bootstrap client:** `sql/script.sql` registers the public `postman` client of the
+  `gatekeeper` application (the owner's choice, like the first admin), so the admin API can be
+  reached from Postman in every environment. Its settings are Spring's JSON format, written
+  by hand: check them against a client saved by `ClientService` when upgrading Spring
+  Authorization Server.
 - **Refresh token:** rotated on every use (a used refresh token can't be reused). Every
   refresh checks again that the user is active and still has a grant: revoking access or
   deactivating a user takes effect at the next refresh (within the access token's TTL).

@@ -66,7 +66,7 @@ also holds everything required before exposing it (security and the deployment g
       soft delete); grant access to an application with roles, change the roles, revoke
       (`/users/{id}/access/{applicationCode}`). An admin can't deactivate themselves, nor
       remove their own `ADMIN` on `gatekeeper` if they are the last admin.
-- [ ] **Admin API — applications and clients:** CRUD of applications (code fixed after
+- [x] **Admin API — applications and clients:** CRUD of applications (code fixed after
       creation, soft delete) and of their OAuth2 clients (client id, redirect URIs, allowed
       scopes, public client with PKCE). The `gatekeeper` application can't be closed.
 - [ ] **Passwords:** a `password_change_required` column on `user_account`: a user with it
@@ -121,6 +121,10 @@ also holds everything required before exposing it (security and the deployment g
       - First admin: created by the script; its generated password goes to the owner's
         password manager and must be changed at the first login (`password_change_required`,
         "Passwords" feature).
+      - Clients: the script registers the public `postman` client (callback
+        `https://oauth.pstmn.io/v1/callback`) to reach the admin API; register the apps' clients
+        through the API, then delete `postman` once the Admin UI replaces it (or keep it for
+        the admin's own use). Add each web client's origin to `gatekeeper.cors.allowed-origins`.
       - Reverse proxy: limit login attempts (`POST /login`) per IP ("Login protection").
       - Management port `8091` never public; never activate the `local` profile.
       - JSON logs: `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`.

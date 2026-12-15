@@ -28,7 +28,25 @@ This guide grows with each feature. Sections marked *(coming)* are not available
   Emails can change, so apps must never use the email as the user's key.
 - The pages are English only and show no app branding.
 
-## Registering an app *(coming)*
+## Registering an app
+
+An admin registers each app through the admin API (see *Admin API — applications and
+clients*), usually from Postman:
+
+1. **Create the application** with a stable `code` (e.g. `mybudget`): it becomes the access
+   token's `aud`, which your backend checks, and it can never change.
+2. **Register one client per frontend** (e.g. `mybudget-web`, `mybudget-mobile`), with its exact
+   redirect URIs and post-logout redirect URIs:
+   - web: `https://...` (plain `http://` only on `localhost` / `127.0.0.1`, for development);
+   - Capacitor / native: a private scheme in reverse domain form, e.g.
+     `com.example.mybudget:/callback` (RFC 8252).
+   Scopes: `openid` (required), `profile`, `email`. Clients are always public with PKCE.
+3. **Ask for the web origins to be added** to `gatekeeper.cors.allowed-origins` (a deployment
+   setting) so the browser can call the token endpoint.
+4. **Grant users access** to the application with their roles (users admin API).
+
+Closing an application (`active = false`) stops all its clients from getting or refreshing
+tokens (`invalid_client`); grants are kept, so reopening it restores access.
 
 ## Login flow (React and Capacitor)
 
@@ -40,8 +58,7 @@ OIDC/OAuth library (e.g. `oidc-client-ts` for React; for Capacitor, a library th
   configure themselves from it. Locally the issuer is `http://localhost:8081`.
 - **Client:** each app has a **public** client (no secret) registered in gatekeeper, with its
   exact redirect URIs and post-logout redirect URIs. PKCE (`S256`) is **required**. There is
-  no consent screen (all apps are first-party). *(Registering clients: see "Registering an
-  app", coming with the admin API.)*
+  no consent screen (all apps are first-party). See *Registering an app*.
 - **Access:** a user gets tokens for your app only while their account is active and an
   admin has granted them access to your application. A logged-in user without access sees
   gatekeeper's **"waiting for access" page** and is **not** sent back to your app (new users
@@ -156,6 +173,51 @@ A user (a page is `{ "content": [...], "page": { "size", "number", "totalElement
   in; their id stays valid in the apps' data.
 - Responses never contain password hashes.
 
+## Admin API — applications and clients
+
+For the admin UI; every endpoint needs `ADMIN`. Applications are identified by their `code`,
+clients by their `clientId`. Base path `/api/v1/applications`.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| `GET` | `/applications` | — | Page of applications. Filters: `name` (part of the code or name, ignoring case and accents), `active`. Default sort `code` |
+| `GET` | `/applications/{code}` | — | One application |
+| `POST` | `/applications` | `{ "code": "mybudget", "name": "My Budget" }` | Create → `201` |
+| `PUT` | `/applications/{code}` | `{ "name": "My Budget", "version": 0 }` | Rename (the code never changes) |
+| `PATCH` | `/applications/{code}/active` | `{ "active": false, "version": 1 }` | Close / reopen (soft delete) |
+| `GET` | `/applications/{code}/clients` | — | The application's clients: a plain array, sorted by `clientId` |
+| `GET` | `/applications/{code}/clients/{clientId}` | — | One client |
+| `POST` | `/applications/{code}/clients` | see below | Register → `201` |
+| `PUT` | `/applications/{code}/clients/{clientId}` | same, without `clientId` | Replace name, URIs and scopes |
+| `DELETE` | `/applications/{code}/clients/{clientId}` | — | Delete → `204` |
+
+```json
+{ "clientId": "mybudget-web", "name": "My Budget (web)",
+  "redirectUris": ["https://budget.example.com/callback"],
+  "postLogoutRedirectUris": ["https://budget.example.com/"],
+  "scopes": ["openid", "profile", "email"] }
+```
+
+An application: `code`, `name`, `active`, `version`, `createdAt`, `updatedAt`, `updatedBy`. A
+client: the fields above (lists sorted) plus `application: { code, name }` and `createdAt`.
+
+- **Application `code`:** 2–50 characters, lower case letters, digits and `-`, starting with a
+  letter. Fixed after creation. The `gatekeeper` application can't be closed.
+- **`clientId`:** 2–100 characters, lower case letters, digits and `-`. Fixed after creation.
+- **Redirect URIs:** 1–5 (post-logout: 0–5), up to 190 characters each, absolute, without
+  `#fragment` or commas; `https`, `http` only for `localhost` / `127.0.0.1` / `[::1]`, or a
+  private scheme with a dot (`com.example.app:/callback`). Matched exactly at login.
+- **Scopes:** `openid` (required), `profile`, `email`.
+- Clients are always public (no secret), PKCE required, no consent screen; their access token
+  lifetime is gatekeeper's setting when they are registered. They have **no `version`** (the
+  last change wins), and **deleting is final**: the client's tokens stop working at
+  `userinfo` and refresh at once (access tokens already issued stay valid until they expire,
+  at most 10 minutes).
+- A client can't move to another application, and applications are never deleted.
+- **Bootstrap:** every installation starts with the `postman` client of the `gatekeeper`
+  application (from `sql/script.sql`), so the admin API can be used from Postman. It can be
+  deleted like any client once it is no longer needed.
+
 ## Error codes and translation
 
 gatekeeper's API only writes English. **Clients translate every message shown to the user**,
@@ -200,6 +262,13 @@ and its limits, to show next to the field:
 | `access.exists` | 422 | `applicationCode` | The user already has access to that application; change its roles instead |
 | `access.lastAdmin` | 422 | — | The last active admin can't lose `ADMIN` on `gatekeeper` |
 | `user.selfDeactivation` | 422 | — | Admins can't deactivate their own account |
+| `application.codeTaken` | 422 | `code` | An application with that code already exists |
+| `application.gatekeeperRequired` | 422 | — | The `gatekeeper` application can't be closed |
+| `application.inactive` | 422 | `applicationCode` | The application is closed: no new clients |
+| `client.notFound` | 404 | `id` (the client id) | Unknown client, or not one of that application's |
+| `client.clientIdTaken` | 422 | `clientId` | A client with that id already exists |
+| `client.invalidRedirectUri` | 422 | `uri` | The redirect URI breaks the rules (see the admin API) |
+| `client.invalidScope` | 422 | `scope` | Unknown scope, or `openid` missing |
 | `conflict.version` | 409 | — | Changed by someone else; reload and retry |
 | `conflict.data` | 409 | — | Conflicts with existing data; reload and retry |
 | `server.error` | 500 | — | Unexpected error |
@@ -213,4 +282,5 @@ Not-found codes always follow `<resource>.notFound` with `args.id`.
 | `NotBlank` | — | Required text, can't be empty |
 | `NotNull` | — | Required value |
 | `NotEmpty` | — | Required list, can't be empty |
+| `Pattern` | `regexp` | Text with the wrong format (e.g. a code with spaces or capitals) |
 | `Size` | `min`, `max` | Text length between `min` and `max` |
