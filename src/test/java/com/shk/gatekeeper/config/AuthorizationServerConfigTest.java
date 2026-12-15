@@ -40,6 +40,7 @@ import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.shk.gatekeeper.controller.LoginController;
 import com.shk.gatekeeper.controller.AccessPendingController;
+import com.shk.gatekeeper.mapper.UserMapper;
 import com.shk.gatekeeper.repository.UserRepository;
 import com.shk.gatekeeper.service.AccessService;
 import com.shk.gatekeeper.service.AccessService.ClientAccess;
@@ -50,7 +51,7 @@ import com.shk.gatekeeper.service.UserService;
  * userinfo and CORS. Clients and authorizations are mocked (no database); the key is generated.
  */
 @WebMvcTest(controllers = { LoginController.class, AccessPendingController.class })
-@Import({ AuthorizationServerConfig.class, SecurityConfig.class, UserService.class,
+@Import({ AuthorizationServerConfig.class, SecurityConfig.class, UserService.class, CurrentUser.class,
 		AuthorizationServerConfigTest.TestKey.class })
 @ImportAutoConfiguration({ OAuth2AuthorizationServerAutoConfiguration.class,
 		OAuth2AuthorizationServerJwtAutoConfiguration.class })
@@ -86,6 +87,9 @@ class AuthorizationServerConfigTest {
 
 	@MockitoBean
 	private UserRepository userRepository;
+
+	@MockitoBean
+	private UserMapper userMapper;
 
 	@MockitoBean
 	private AccessService accessService;

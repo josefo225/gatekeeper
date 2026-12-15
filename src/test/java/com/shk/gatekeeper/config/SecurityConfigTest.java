@@ -43,6 +43,7 @@ import com.shk.gatekeeper.controller.HomeController;
 import com.shk.gatekeeper.controller.LoginController;
 import com.shk.gatekeeper.controller.SignupController;
 import com.shk.gatekeeper.entity.User;
+import com.shk.gatekeeper.mapper.UserMapper;
 import com.shk.gatekeeper.repository.UserRepository;
 import com.shk.gatekeeper.service.UserService;
 
@@ -54,7 +55,7 @@ import com.shk.gatekeeper.service.UserService;
  * a request that passes security gets 404.
  */
 @WebMvcTest(controllers = { LoginController.class, SignupController.class, HomeController.class })
-@Import({ SecurityConfig.class, UserService.class, AuthorizationServerConfigTest.TestKey.class })
+@Import({ SecurityConfig.class, UserService.class, CurrentUser.class, AuthorizationServerConfigTest.TestKey.class })
 class SecurityConfigTest {
 
 	private static final UUID USER_ID = UUID.randomUUID();
@@ -68,6 +69,9 @@ class SecurityConfigTest {
 
 	@MockitoBean
 	private UserRepository userRepository;
+
+	@MockitoBean
+	private UserMapper userMapper;
 
 	@Test
 	void loginAndSignupPagesAreOpenAndTheirFormsCarryTheCsrfToken() throws Exception {

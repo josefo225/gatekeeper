@@ -24,7 +24,9 @@
     { "key": "issuerUrl", "value": "http://localhost:8081" },
     { "key": "baseUrl", "value": "http://localhost:8081/api/v1" },
     { "key": "managementUrl", "value": "http://localhost:8091/actuator" },
-    { "key": "clientId", "value": "postman" }
+    { "key": "clientId", "value": "postman" },
+    { "key": "userId", "value": "" },
+    { "key": "applicationCode", "value": "gatekeeper" }
   ],
   "item": [
     {
@@ -67,6 +69,99 @@
               "path": ["userinfo"]
             },
             "description": "The logged-in user: sub (user id), plus email and name for the email and profile scopes. Uses the collection's access token."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "description": "Admin API: users and their access (grants) to each application. Needs a token with ADMIN on gatekeeper. Set the collection variables userId and applicationCode. Errors are Problem Details with a code (see INTEGRATION.md).",
+      "item": [
+        {
+          "name": "List users",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/users?hasAccess=false&page=0&size=20&sort=name,asc",
+              "host": ["{{baseUrl}}"],
+              "path": ["users"],
+              "query": [
+                { "key": "name", "value": "", "disabled": true },
+                { "key": "email", "value": "", "disabled": true },
+                { "key": "active", "value": "true", "disabled": true },
+                { "key": "hasAccess", "value": "false", "description": "false: users waiting for access" },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "20" },
+                { "key": "sort", "value": "name,asc" }
+              ]
+            },
+            "description": "Paged. Filters (all optional): name, email (part of the value, ignoring case and accents), active, hasAccess (false = waiting for access). page, size (max 100), sort (default name)."
+          }
+        },
+        {
+          "name": "Get user",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{userId}}"]
+            },
+            "description": "One user with their grants. 404 user.notFound."
+          }
+        },
+        {
+          "name": "Deactivate / reactivate user",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"active\": false,\n  \"version\": 0\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}/active",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{userId}}", "active"]
+            },
+            "description": "Soft delete. Send the version you read (409 conflict.version otherwise). Admins can't deactivate themselves (422 user.selfDeactivation)."
+          }
+        },
+        {
+          "name": "Grant access",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"applicationCode\": \"{{applicationCode}}\",\n  \"roles\": [\"USER\"]\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}/access",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{userId}}", "access"]
+            },
+            "description": "201 with the grant. 422 access.exists if the user already has access; 404 application.notFound."
+          }
+        },
+        {
+          "name": "Change roles",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"roles\": [\"USER\"],\n  \"version\": 0\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}/access/{{applicationCode}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{userId}}", "access", "{{applicationCode}}"]
+            },
+            "description": "Replaces the roles; send the grant's version. 422 access.lastAdmin if it would leave gatekeeper without an active admin."
+          }
+        },
+        {
+          "name": "Revoke access",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}/access/{{applicationCode}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{userId}}", "access", "{{applicationCode}}"]
+            },
+            "description": "204. Deletes the grant. 404 access.notFound; 422 access.lastAdmin."
           }
         }
       ]
