@@ -30,11 +30,8 @@ dependencies {
 	implementation libs.spring.boot.starter.security
 	implementation libs.spring.boot.starter.thymeleaf
 	implementation libs.spring.boot.starter.security.oauth2.authorization.server
-	implementation libs.springdoc.openapi.webmvc.ui
-	implementation libs.mapstruct
 	runtimeOnly libs.postgresql
 	runtimeOnly libs.micrometer.registry.prometheus
-	annotationProcessor libs.mapstruct.processor
 
 	testImplementation libs.spring.boot.starter.test
 	testImplementation libs.spring.boot.starter.webmvc.test
@@ -43,7 +40,7 @@ dependencies {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	options.compilerArgs += ['-parameters', '-Amapstruct.defaultComponentModel=spring']
+	options.compilerArgs += ['-parameters']
 }
 
 // bootRun is only used for local development: run with the "local" profile (detailed logs,

@@ -175,7 +175,7 @@ VALUES ('gatekeeper', 'Gatekeeper', now(), now(), 'system');
 --   1. its password is long and random (generated, kept only in the owner's password manager),
 --      never a human-chosen one;
 --   2. it must be changed at the first login (password_change_required = true here, once the
---      "Admin API - create and edit users" feature adds that column);
+--      "Passwords" feature adds that column);
 --   3. the email is generic: no personal data in the repository.
 INSERT INTO user_account (id, email, name, password_hash, created_at, updated_at, updated_by)
 VALUES ('1f3b3809-1bb4-4e6e-93f1-c3271a86c8a2', 'admin@gatekeeper.local', 'Administrator',

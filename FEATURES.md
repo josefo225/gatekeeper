@@ -54,48 +54,51 @@ also holds everything required before exposing it (security and the deployment g
 - [x] **First admin:** created by `sql/script.sql`, no startup code and no environment
       variables: an `INSERT` of the admin user (generic email `admin@gatekeeper.local`, bcrypt
       hash of a long random password generated for it, kept in the owner's password manager)
-      and its `ADMIN` grant on `gatekeeper`. Once the "Admin API — create and edit users"
-      feature adds `password_change_required`, the script sets it to `true` for this admin,
-      so the hash in the repository is useless after the first login.
+      and its `ADMIN` grant on `gatekeeper`. Once the "Passwords" feature adds
+      `password_change_required`, the script sets it to `true` for this admin, so the hash in
+      the repository is useless after the first login.
 - [ ] **Own API protection:** `/api/v1/**` as a resource server that accepts only tokens with
       `aud = gatekeeper`; `CurrentUser` from `sub` (also replaces the `system` auditor). 401
       without token, 403 without the needed role (Problem Details with codes).
-- [ ] **Admin API — users:** for `ADMIN` on `gatekeeper`: list users (paged; filters `name`,
-      `email`, `active`, `hasAccess` to find users waiting for access), get, deactivate /
-      reactivate (`PATCH /users/{id}/active`, soft delete). An admin can't deactivate
-      themselves.
-- [ ] **Admin API — create and edit users:** for `ADMIN` on `gatekeeper`: create a user
-      (email, name and a temporary password; the new user has no access until granted), edit
-      a user's name and email (with version; email unique, stored lower case), and **reset a
-      user's password** (a new temporary password; this is how forgotten passwords are
-      handled in Phase 1). A user with a temporary password must change it at the next login
-      before continuing (a "change password" page in the login flow; a
-      `password_change_required` column on `user_account`). Temporary passwords are never
-      returned or logged.
-      To decide: the admin types the temporary password (same 12–128 policy) or gatekeeper
-      generates it; whether it expires.
+- [ ] **Admin API — users and grants:** for `ADMIN` on `gatekeeper`, the loop that approves
+      new users: list users (paged; filters `name`, `email`, `active`, `hasAccess` to find
+      users waiting for access), get, deactivate / reactivate (`PATCH /users/{id}/active`,
+      soft delete); grant access to an application with roles, change the roles, revoke
+      (`/users/{id}/access/{applicationCode}`). An admin can't deactivate themselves, nor
+      remove their own `ADMIN` on `gatekeeper` if they are the last admin.
 - [ ] **Admin API — applications and clients:** CRUD of applications (code fixed after
       creation, soft delete) and of their OAuth2 clients (client id, redirect URIs, allowed
       scopes, public client with PKCE). The `gatekeeper` application can't be closed.
-- [ ] **Admin API — grants:** grant access to an application with roles, change the roles,
-      revoke (`/users/{id}/access/{applicationCode}`). An admin can't remove their own `ADMIN`
-      on `gatekeeper` if they are the last admin.
+- [ ] **Passwords:** a `password_change_required` column on `user_account`: a user with it
+      must change their password at the next login before continuing (a "change password"
+      page in the login flow). The script sets it to `true` for the first admin. For `ADMIN`
+      on `gatekeeper`: **reset a user's password** (a new temporary password, and the user
+      must change it; this is how forgotten passwords are handled in Phase 1). Temporary
+      passwords are never returned or logged.
+      To decide: the admin types the temporary password (same 12–128 policy) or gatekeeper
+      generates it; whether it expires.
 - [ ] **Refresh tokens for public clients:** browser and Capacitor clients (public, PKCE) get
       refresh tokens, rotated on every use, and can refresh and revoke them. Spring
       Authorization Server refuses this by default (its refresh token generator skips public
       clients, and its token endpoint only accepts public clients for the PKCE code exchange):
       extend it through its own extension points (a refresh token generator and a public
       client authentication for the refresh and revoke requests), no custom crypto or token
-      format. Chosen over a backend-for-frontend, which would complicate every app.
+      format. Chosen over a backend-for-frontend, which would complicate every app, and over
+      a longer access token lifetime (it would delay revocations and keep a stolen token
+      valid longer). Needed by the first app's website, not only by Capacitor apps.
       To decide: the refresh token TTL (sliding, e.g. 30 days).
 - [ ] **Integration guide and first app:** complete `INTEGRATION.md` (register an app and its
       clients, login flow for React and Capacitor, token claims, how a Spring resource server
       validates `iss`/`aud` and reads `sub` and `roles`, error codes). Register `mybudget` and
       its clients. (The mybudget side — resource server, `CurrentUser` from `sub` — is a
       mybudget feature.)
-- [ ] **Login protection:** limit failed logins per email and per IP (temporary lockout), log
-      and count failed logins (Prometheus metric), same timing for unknown and known emails.
-      Required before exposing gatekeeper publicly.
+- [ ] **Login protection:** login attempts limited per IP by the reverse proxy (a deployment
+      step; no lockout in gatekeeper: locking an email would let anyone lock the admin out),
+      failed logins counted (Prometheus counter in `AuthenticationEventLogger`; they are
+      already logged), and the same timing for every failed login: Spring checks "disabled"
+      before the password, so an inactive user's answer skips the bcrypt time and reveals
+      that the account exists (unknown emails are already covered by Spring). Required before
+      exposing gatekeeper publicly.
 - [ ] **README and deployment guide:** a `README.md` with what the project is, how to
       run it locally, and **every step and setting needed to deploy it**, so no property or
       configuration is forgotten. Every feature that adds something a deployment needs adds
@@ -116,10 +119,9 @@ also holds everything required before exposing it (security and the deployment g
       - CORS: `gatekeeper.cors.allowed-origins` = the apps' browser origins.
       - Optional: `gatekeeper.token.access-ttl` (default 10 minutes).
       - First admin: created by the script; its generated password goes to the owner's
-        password manager and is changed at the first login. Until the "Admin API — create
-        and edit users" feature adds `password_change_required`, nothing forces the change
-        and the repository's hash stays valid: change the admin's password right after the
-        first deployment.
+        password manager and must be changed at the first login (`password_change_required`,
+        "Passwords" feature).
+      - Reverse proxy: limit login attempts (`POST /login`) per IP ("Login protection").
       - Management port `8091` never public; never activate the `local` profile.
       - JSON logs: `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`.
       - Don't expose gatekeeper publicly before every Phase 1 feature is done.
@@ -134,6 +136,10 @@ also holds everything required before exposing it (security and the deployment g
 
 Not needed for the goal; done after gatekeeper is live, in any order the owner chooses.
 
+- [ ] **Admin API — create and edit users:** for `ADMIN` on `gatekeeper`: create a user
+      (email, name and a temporary password, with `password_change_required`; no access until
+      granted) and edit a user's name and email (with version; email unique, stored lower
+      case). In Phase 1 users create their own accounts on the signup page.
 - [ ] **"Me" endpoints:** `GET /me`, `PUT /me` (name, with version), `PUT /me/password`
       (current + new password), for any user with a valid token.
 - [ ] **Password reset by email:** "forgot password" by email with a single-use, short-lived
