@@ -169,3 +169,20 @@ CREATE INDEX ix_user_access_application ON user_access (application_id);
 -- gatekeeper itself: its ADMIN role protects the admin API.
 INSERT INTO application (code, name, created_at, updated_at, updated_by)
 VALUES ('gatekeeper', 'Gatekeeper', now(), now(), 'system');
+
+-- First admin, with its ADMIN grant on gatekeeper. This hash is public in the repository and
+-- can be attacked offline by guessing, so:
+--   1. its password is long and random (generated, kept only in the owner's password manager),
+--      never a human-chosen one;
+--   2. it must be changed at the first login (password_change_required = true here, once the
+--      "Passwords" feature adds that column);
+--   3. the email is generic: no personal data in the repository.
+INSERT INTO user_account (id, email, name, password_hash, created_at, updated_at, updated_by)
+VALUES ('1f3b3809-1bb4-4e6e-93f1-c3271a86c8a2', 'admin@gatekeeper.local', 'Administrator',
+        '{bcrypt}$2a$10$UCPN6NQ92w7B5Klm59sxxeKbLpjQlxg32Xrg9Hc4S8jck.QBvJvyi',
+        now(), now(), 'system');
+
+INSERT INTO user_access (user_id, application_id, roles, created_at, updated_at, updated_by)
+SELECT '1f3b3809-1bb4-4e6e-93f1-c3271a86c8a2', id, '{ADMIN}', now(), now(), 'system'
+FROM application
+WHERE code = 'gatekeeper';
