@@ -17,6 +17,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -89,6 +91,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	ProblemDetail handleInvalidSort(PropertyReferenceException ex) {
 		return problem(HttpStatus.BAD_REQUEST, "Unknown property: " + ex.getPropertyName(),
 				"request.invalidSort", Map.of("property", ex.getPropertyName()));
+	}
+
+	/**
+	 * The API without a valid access token (missing, malformed, expired, or issued for another
+	 * application). Spring Security sends it here (SecurityConfig); the reason is not exposed.
+	 */
+	@ExceptionHandler(AuthenticationException.class)
+	ProblemDetail handleUnauthenticated(AuthenticationException ex) {
+		return problem(HttpStatus.UNAUTHORIZED, "A valid access token is required.", "auth.unauthenticated", Map.of());
+	}
+
+	/** A valid token without the role the endpoint needs. */
+	@ExceptionHandler(AccessDeniedException.class)
+	ProblemDetail handleForbidden(AccessDeniedException ex) {
+		return problem(HttpStatus.FORBIDDEN, "You do not have permission to do this.", "auth.forbidden", Map.of());
 	}
 
 	/** Anything unexpected: logged, and answered without internal details. */

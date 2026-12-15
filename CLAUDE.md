@@ -136,9 +136,10 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   (`gatekeeper.jwt.public-key` X.509, `gatekeeper.jwt.private-key` PKCS#8; no keystore),
   startup fails if they are missing or don't match. Only the `local` profile generates a key
   at startup.
-- **Two security filter chains:** the OAuth2/OIDC endpoints (`AuthorizationServerConfig`,
-  order 1, with CORS from `gatekeeper.cors.allowed-origins`) and everything else
-  (`SecurityConfig`, order 2: pages and form login).
+- **Three security filter chains:** the OAuth2/OIDC endpoints (`AuthorizationServerConfig`,
+  order 1, with CORS from `gatekeeper.cors.allowed-origins`), the API (`SecurityConfig`,
+  order 2: `/api/v1/**`, stateless, no CSRF) and everything else (`SecurityConfig`, order 3:
+  pages and form login).
 - **Testing the login flow** locally: the Playwright scripts in `e2e/` (see its README), with
   their own Chromium (no profile), started with
   `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost` so redirects to external
@@ -148,8 +149,12 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
 - **Apps validate tokens** as OAuth2 resource servers with `issuer-uri` = gatekeeper's issuer,
   check `aud` = their application code, and read the user id from `sub`.
 - **gatekeeper protects its own API the same way:** `/api/v1/**` is a resource server that
-  accepts only tokens with `aud = gatekeeper`. "Me" endpoints need any valid token; admin
-  endpoints need the `ADMIN` role.
+  accepts only tokens with `aud = gatekeeper` (its own decoder, not a bean: a `JwtDecoder` bean
+  would also replace the one `userinfo` uses, which accepts every app's tokens). `roles`
+  become `ROLE_*` authorities. `/api/v1/me/**` needs any valid token; **every other API path
+  needs `ADMIN`** (closed by default). 401/403 go through `GlobalExceptionHandler`
+  (`auth.unauthenticated`, `auth.forbidden`) after Spring's `WWW-Authenticate` header. The
+  acting user is `CurrentUser.id()` (the token's `sub`), also written to `updated_by`.
 
 ### Security rules
 

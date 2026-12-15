@@ -102,6 +102,24 @@ spring.security.oauth2.resourceserver.jwt.audiences=mybudget
   `setAuthorityPrefix("ROLE_")`.
 - Validate every request; never trust the frontend's copy of the claims.
 
+## Calling gatekeeper's API
+
+gatekeeper's own API (`/api/v1/...`) is protected exactly like an app's API: send an access
+token issued for the **`gatekeeper` application** (`aud = gatekeeper`, i.e. from a client
+registered under the `gatekeeper` application, such as the admin UI's) as
+`Authorization: Bearer <token>`. Tokens issued for other apps (e.g. `aud = mybudget`) are
+refused, even if the user is an admin. The login session cookie is not accepted: always a token.
+
+- `/api/v1/me/...` (the user's own data): any valid token.
+- Every other endpoint is administration: the token's `roles` must include `ADMIN`.
+- No CSRF token is needed (the token travels in a header, never automatically).
+- **401** `auth.unauthenticated`: no token, or a malformed, expired, wrongly signed or other
+  app's token (the response doesn't say which). Start the login again to get a new token.
+  The `WWW-Authenticate: Bearer ...` header is also set, as the standard asks.
+- **403** `auth.forbidden`: a valid token without the role the endpoint needs.
+- A user's roles are read from the token: a change in their grant applies to the next token
+  (at most 10 minutes later).
+
 ## Error codes and translation
 
 gatekeeper's API only writes English. **Clients translate every message shown to the user**,
@@ -137,6 +155,8 @@ and its limits, to show next to the field:
 |---|---|---|---|
 | `request.validation` | 400 | — | Invalid body; see `errors` |
 | `request.invalidSort` | 400 | `property` | Unknown `sort` property |
+| `auth.unauthenticated` | 401 | — | No valid access token for gatekeeper's API (missing, expired, invalid or for another app); log in again |
+| `auth.forbidden` | 403 | — | The token lacks the role the endpoint needs |
 | `request.invalid` | 4xx | — | Any other invalid request (malformed JSON, unknown enum value, wrong parameter type, method not allowed, unknown path) |
 | `conflict.version` | 409 | — | Changed by someone else; reload and retry |
 | `conflict.data` | 409 | — | Conflicts with existing data; reload and retry |

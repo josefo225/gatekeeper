@@ -1,6 +1,7 @@
 package com.shk.gatekeeper.config;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,14 +16,12 @@ import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 @EnableJpaAuditing
 public class JpaAuditingConfig {
 
-	// TEMPORARY: there is no authenticated user yet, so every change is written as "system".
-	// Replace with the acting user's id from CurrentUser (or "system" when there is none) in
-	// the "Own API protection" feature.
+	/** Written when no user is acting (e.g. signup, startup tasks). */
 	static final String SYSTEM_AUDITOR = "system";
 
-	/** The user written to {@code updated_by}. */
+	/** The user written to {@code updated_by}: the acting user's id, or {@code system}. */
 	@Bean
-	AuditorAware<String> auditorAware() {
-		return () -> Optional.of(SYSTEM_AUDITOR);
+	AuditorAware<String> auditorAware(CurrentUser currentUser) {
+		return () -> Optional.of(currentUser.id().map(UUID::toString).orElse(SYSTEM_AUDITOR));
 	}
 }

@@ -7,16 +7,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.authenticated;
 import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.unauthenticated;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.Optional;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import org.hamcrest.Matchers;
@@ -24,7 +29,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -39,10 +49,12 @@ import com.shk.gatekeeper.service.UserService;
 /**
  * Which pages are open, CSRF, and the login form, with the real pages rendered. The real
  * {@link UserService} is the user lookup (as in the app); only its repository is mocked, so
- * there is no database.
+ * there is no database. Also the API's access rules (tokens from the {@code jwt()} helper;
+ * the decoder itself is tested in {@link ApiJwtDecoderTest}). There are no API endpoints yet:
+ * a request that passes security gets 404.
  */
 @WebMvcTest(controllers = { LoginController.class, SignupController.class, HomeController.class })
-@Import({ SecurityConfig.class, UserService.class })
+@Import({ SecurityConfig.class, UserService.class, AuthorizationServerConfigTest.TestKey.class })
 class SecurityConfigTest {
 
 	private static final UUID USER_ID = UUID.randomUUID();
@@ -164,6 +176,75 @@ class SecurityConfigTest {
 
 		mockMvc.perform(get("/login").param("logout", ""))
 				.andExpect(content().string(Matchers.containsString("You have been logged out.")));
+	}
+
+	@Test
+	void apiWithoutTokenIs401ProblemDetails() throws Exception {
+		mockMvc.perform(get("/api/v1/users"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, Matchers.startsWith("Bearer")))
+				.andExpect(jsonPath("$.code").value("auth.unauthenticated"))
+				// API clients get an error, never the login page.
+				.andExpect(header().doesNotExist(HttpHeaders.LOCATION));
+	}
+
+	@Test
+	void apiWithAnInvalidTokenIs401() throws Exception {
+		mockMvc.perform(get("/api/v1/users").header(HttpHeaders.AUTHORIZATION, "Bearer not-a-token"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+	}
+
+	@Test
+	void apiIgnoresTheLoginSession() throws Exception {
+		when(userRepository.findByEmail("ana@example.com")).thenReturn(Optional.of(account(true)));
+		MockHttpSession session = (MockHttpSession) mockMvc
+				.perform(formLogin("/login").userParameter("email").user("ana@example.com").password(PASSWORD))
+				.andExpect(authenticated())
+				.andReturn().getRequest().getSession(false);
+
+		mockMvc.perform(get("/api/v1/me").session(session))
+				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void adminEndpointsWithoutAdminRoleAre403ProblemDetails() throws Exception {
+		mockMvc.perform(get("/api/v1/users").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_USER"))))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("auth.forbidden"));
+	}
+
+	@Test
+	void adminEndpointsWithAdminRolePassAndNeedNoCsrfToken() throws Exception {
+		mockMvc.perform(get("/api/v1/users").with(admin()))
+				.andExpect(status().isNotFound());
+		mockMvc.perform(post("/api/v1/users").with(admin()))
+				.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void meEndpointsNeedAnyValidToken() throws Exception {
+		mockMvc.perform(get("/api/v1/me").with(jwt()))
+				.andExpect(status().isNotFound());
+		mockMvc.perform(get("/api/v1/me/password").with(jwt()))
+				.andExpect(status().isNotFound());
+		mockMvc.perform(get("/api/v1/me"))
+				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void rolesClaimBecomesRoleAuthorities() {
+		Jwt token = Jwt.withTokenValue("token").header("alg", "RS256").subject(USER_ID.toString())
+				.claim("roles", new ArrayList<>(List.of("ADMIN", "USER"))).build();
+
+		assertThat(SecurityConfig.rolesConverter().convert(token).getAuthorities())
+				.extracting(GrantedAuthority::getAuthority)
+				.contains("ROLE_ADMIN", "ROLE_USER");
+		assertThat(SecurityConfig.rolesConverter().convert(token).getName()).isEqualTo(USER_ID.toString());
+	}
+
+	private static RequestPostProcessor admin() {
+		return jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
 	}
 
 	private static RequestPostProcessor loggedIn() {
