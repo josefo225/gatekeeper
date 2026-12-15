@@ -60,7 +60,7 @@ also holds everything required before exposing it (security and the deployment g
 - [x] **Own API protection:** `/api/v1/**` as a resource server that accepts only tokens with
       `aud = gatekeeper`; `CurrentUser` from `sub` (also replaces the `system` auditor). 401
       without token, 403 without the needed role (Problem Details with codes).
-- [ ] **Admin API — users and grants:** for `ADMIN` on `gatekeeper`, the loop that approves
+- [x] **Admin API — users and grants:** for `ADMIN` on `gatekeeper`, the loop that approves
       new users: list users (paged; filters `name`, `email`, `active`, `hasAccess` to find
       users waiting for access), get, deactivate / reactivate (`PATCH /users/{id}/active`,
       soft delete); grant access to an application with roles, change the roles, revoke

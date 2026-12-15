@@ -3,24 +3,38 @@ package com.shk.gatekeeper.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import com.shk.gatekeeper.config.CurrentUser;
 import com.shk.gatekeeper.dto.request.SignupRequest;
+import com.shk.gatekeeper.dto.request.UserActiveRequest;
+import com.shk.gatekeeper.dto.response.UserResponse;
+import com.shk.gatekeeper.exception.BusinessRuleException;
+import com.shk.gatekeeper.exception.ResourceNotFoundException;
+import com.shk.gatekeeper.mapper.UserMapper;
 import com.shk.gatekeeper.entity.User;
 import com.shk.gatekeeper.repository.UserRepository;
 
@@ -33,8 +47,123 @@ class UserServiceTest {
 	@Mock
 	private PasswordEncoder passwordEncoder;
 
+	@Mock
+	private UserMapper userMapper;
+
+	@Mock
+	private CurrentUser currentUser;
+
 	@InjectMocks
 	private UserService userService;
+
+	private final UUID adminId = UUID.randomUUID();
+	private final UUID userId = UUID.randomUUID();
+	private final UserResponse response = new UserResponse(null, null, null, true, 0, null, null, null, List.of());
+
+	@BeforeEach
+	void actingAdmin() {
+		lenient().when(currentUser.id()).thenReturn(Optional.of(adminId));
+	}
+
+	// --- Admin API ---
+
+	@Test
+	void searchPassesTheFiltersWithBlankTextIgnored() {
+		Pageable pageable = PageRequest.of(0, 20);
+		User user = new User();
+		when(userRepository.search("ana", null, true, false, pageable)).thenReturn(new PageImpl<>(List.of(user)));
+		when(userMapper.toResponse(user)).thenReturn(response);
+
+		Page<UserResponse> page = userService.search(" ana ", "  ", true, false, pageable);
+
+		assertThat(page.getContent()).containsExactly(response);
+	}
+
+	@Test
+	void searchWithNoMatchIsEmpty() {
+		Pageable pageable = PageRequest.of(0, 20);
+		when(userRepository.search(null, null, null, null, pageable)).thenReturn(Page.empty());
+
+		assertThat(userService.search(null, null, null, null, pageable)).isEmpty();
+	}
+
+	@Test
+	void getReturnsTheUserOr404() {
+		User user = account(true, 0);
+		when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+		when(userMapper.toResponse(user)).thenReturn(response);
+		assertThat(userService.get(userId)).isSameAs(response);
+
+		UUID unknown = UUID.randomUUID();
+		when(userRepository.findById(unknown)).thenReturn(Optional.empty());
+		assertThatThrownBy(() -> userService.get(unknown))
+				.isInstanceOf(ResourceNotFoundException.class)
+				.hasFieldOrPropertyWithValue("code", "user.notFound");
+	}
+
+	@Test
+	void setActiveDeactivatesTheUser() {
+		User user = account(true, 2);
+		when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+		when(userMapper.toResponse(user)).thenReturn(response);
+
+		assertThat(userService.setActive(userId, new UserActiveRequest(false, 2L))).isSameAs(response);
+
+		assertThat(user.isActive()).isFalse();
+		verify(userRepository).saveAndFlush(user);
+	}
+
+	@Test
+	void setActiveToTheCurrentValueSavesNothing() {
+		User user = account(true, 2);
+		when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+		userService.setActive(userId, new UserActiveRequest(true, 2L));
+
+		verify(userRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void setActiveWithAStaleVersionIs409AndSavesNothing() {
+		User user = account(true, 2);
+		when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+		assertThatThrownBy(() -> userService.setActive(userId, new UserActiveRequest(false, 1L)))
+				.isInstanceOf(ObjectOptimisticLockingFailureException.class);
+		assertThat(user.isActive()).isTrue();
+		verify(userRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void anAdminCantDeactivateThemselves() {
+		User admin = account(true, 0);
+		admin.setId(adminId);
+		when(userRepository.findById(adminId)).thenReturn(Optional.of(admin));
+
+		assertThatThrownBy(() -> userService.setActive(adminId, new UserActiveRequest(false, 0L)))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasFieldOrPropertyWithValue("code", "user.selfDeactivation");
+		assertThat(admin.isActive()).isTrue();
+		verify(userRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void setActiveForAnUnknownUserIs404() {
+		when(userRepository.findById(userId)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> userService.setActive(userId, new UserActiveRequest(false, 0L)))
+				.isInstanceOf(ResourceNotFoundException.class);
+	}
+
+	private User account(boolean active, long version) {
+		User user = new User();
+		user.setId(userId);
+		user.setActive(active);
+		user.setVersion(version);
+		return user;
+	}
+
+	// --- Signup and login ---
 
 	@Test
 	void signupCreatesAnActiveUserWithLowerCaseEmailAndHashedPassword() {

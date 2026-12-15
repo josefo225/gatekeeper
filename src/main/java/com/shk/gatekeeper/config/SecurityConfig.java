@@ -91,6 +91,8 @@ public class SecurityConfig {
 						.requestMatchers(EndpointRequest.toAnyEndpoint()).permitAll()
 						.requestMatchers(PathRequest.toStaticResources().atCommonLocations()).permitAll()
 						.requestMatchers("/login", "/signup", "/error").permitAll()
+						// API description: only enabled in the local profile (404 elsewhere).
+						.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 						.anyRequest().authenticated())
 				.formLogin(form -> form
 						.loginPage("/login")

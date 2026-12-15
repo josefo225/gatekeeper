@@ -66,10 +66,10 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   errors as RFC 9457 Problem Details, pagination with `Pageable`. The OAuth2/OIDC endpoints
   (`/oauth2/*`, `/.well-known/*`, `/userinfo`) are Spring Authorization Server's own and keep
   their standard paths and error format.
-- **Mapping and docs:** DTOs are mapped to/from entities with MapStruct. OpenAPI/Swagger UI
-  comes from springdoc. Neither is in the build yet: add them (version catalog, and the
-  `-Amapstruct.defaultComponentModel=spring` compiler argument) with the first feature that
-  needs them.
+- **Mapping and docs:** DTOs are mapped to/from entities with MapStruct (Spring components).
+  The OpenAPI description (`/v3/api-docs`) and Swagger UI (`/swagger-ui.html`) come from
+  springdoc and are enabled **only in the `local` profile** (production doesn't publish the
+  API's description).
 
 ### Identity model
 
@@ -276,9 +276,13 @@ resource. For a resource `Foo`:
 - `extends JpaRepository<Foo, ID>`, derived query methods. Lists are one
   `default Page<Foo> search(<filters>..., Pageable)` method that builds a Specification
   (`JpaSpecificationExecutor`) with each non-null filter; text filters match part of the
-  value, ignoring case and accents (`unaccent`, `cb.function("unaccent", ...)`). A
-  Specification keeps unknown `sort` properties a 400.
-- Relations included in every response are loaded with `@EntityGraph` (no N+1).
+  value, ignoring case and accents (`cb.function("public.unaccent", ...)` on both sides:
+  `unaccent` is in the `public` schema, not on the connection's search path), with `%`, `_`
+  and `\` escaped (see `UserRepository`). A Specification keeps unknown `sort` properties a 400.
+- Relations included in every response are loaded without N+1: `@EntityGraph` for single
+  relations; collections in a paged list (e.g. a user's grants) load lazily in batches
+  (`hibernate.default_batch_fetch_size=100`), because a fetch join on a collection can't be
+  paged in the database.
 - Records `FooCreateRequest`, `FooUpdateRequest`, one small request per single-field action
   (e.g. `FooActiveRequest`), `FooResponse`. Bean Validation matching the column lengths.
   Update and action requests carry `@NotNull Long version`. Optional text: blank → `null` in

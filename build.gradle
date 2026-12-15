@@ -30,6 +30,10 @@ dependencies {
 	implementation libs.spring.boot.starter.security
 	implementation libs.spring.boot.starter.thymeleaf
 	implementation libs.spring.boot.starter.security.oauth2.authorization.server
+	implementation libs.mapstruct
+	annotationProcessor libs.mapstruct.processor
+	// OpenAPI description and Swagger UI; enabled only in the local profile.
+	implementation libs.springdoc.openapi.starter.webmvc.ui
 	runtimeOnly libs.postgresql
 	runtimeOnly libs.micrometer.registry.prometheus
 
@@ -40,7 +44,7 @@ dependencies {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	options.compilerArgs += ['-parameters']
+	options.compilerArgs += ['-parameters', '-Amapstruct.defaultComponentModel=spring']
 }
 
 // bootRun is only used for local development: run with the "local" profile (detailed logs,

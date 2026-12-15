@@ -1,6 +1,8 @@
 package com.shk.gatekeeper.entity;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.annotation.CreatedDate;
@@ -12,6 +14,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
@@ -40,6 +44,11 @@ public class User {
 
 	@Version
 	private long version;
+
+	/** The user's grants, one per application; read only (changed through UserAccess). */
+	@OneToMany(mappedBy = "user")
+	@OrderBy("id")
+	private List<UserAccess> access = new ArrayList<>();
 
 	@CreatedDate
 	@Column(updatable = false)
@@ -97,6 +106,10 @@ public class User {
 
 	public void setVersion(long version) {
 		this.version = version;
+	}
+
+	public List<UserAccess> getAccess() {
+		return access;
 	}
 
 	public Instant getCreatedAt() {

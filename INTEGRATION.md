@@ -120,6 +120,42 @@ refused, even if the user is an admin. The login session cookie is not accepted:
 - A user's roles are read from the token: a change in their grant applies to the next token
   (at most 10 minutes later).
 
+## Admin API — users and grants
+
+For the admin UI (a client of the `gatekeeper` application); every endpoint needs `ADMIN`.
+The admin approves new users by granting them access to an application. Base path
+`/api/v1/users`. Locally, the OpenAPI description is at `/v3/api-docs` and Swagger UI at
+`/swagger-ui.html` (not published in production).
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| `GET` | `/users` | — | Page of users. Filters: `name`, `email` (part of the value, ignoring case and accents), `active`, `hasAccess` (`false` = waiting for access). `page`, `size` (default 20, max 100), `sort` (default `name`) |
+| `GET` | `/users/{id}` | — | One user |
+| `PATCH` | `/users/{id}/active` | `{ "active": false, "version": 3 }` | Deactivate / reactivate (soft delete); returns the user |
+| `POST` | `/users/{id}/access` | `{ "applicationCode": "mybudget", "roles": ["USER"] }` | Grant access → `201` with the grant |
+| `PUT` | `/users/{id}/access/{applicationCode}` | `{ "roles": ["USER", "OWNER"], "version": 0 }` | Replace the roles; returns the grant |
+| `DELETE` | `/users/{id}/access/{applicationCode}` | — | Revoke → `204` |
+
+A user (a page is `{ "content": [...], "page": { "size", "number", "totalElements", "totalPages" } }`):
+
+```json
+{ "id": "3f1c2a9e-...", "email": "ana@example.com", "name": "Ana", "active": true,
+  "version": 3, "createdAt": "2026-12-15T10:00:00Z", "updatedAt": "...", "updatedBy": "<user id or system>",
+  "access": [ { "application": { "code": "mybudget", "name": "My Budget" }, "roles": ["USER"],
+                "version": 0, "createdAt": "...", "updatedAt": "...", "updatedBy": "..." } ] }
+```
+
+- **`version`:** send back the `version` you read (the user's for `/active`, the grant's for
+  roles). If someone changed it in between: `409 conflict.version`; reload and retry.
+- **Roles:** 1–20 names, each 1–50 characters, free text (each app decides what they mean).
+  Surrounding spaces and duplicates are removed; the order is kept.
+- **Rules:** an admin can't deactivate themselves (`user.selfDeactivation`); the last active
+  admin can't lose `ADMIN` on `gatekeeper` (`access.lastAdmin`): grant it to someone else first.
+- **When it applies:** deactivating a user, revoking access or changing roles applies to the
+  user's next token (login or refresh), at most 10 minutes later. A deactivated user can't log
+  in; their id stays valid in the apps' data.
+- Responses never contain password hashes.
+
 ## Error codes and translation
 
 gatekeeper's API only writes English. **Clients translate every message shown to the user**,
@@ -158,6 +194,12 @@ and its limits, to show next to the field:
 | `auth.unauthenticated` | 401 | — | No valid access token for gatekeeper's API (missing, expired, invalid or for another app); log in again |
 | `auth.forbidden` | 403 | — | The token lacks the role the endpoint needs |
 | `request.invalid` | 4xx | — | Any other invalid request (malformed JSON, unknown enum value, wrong parameter type, method not allowed, unknown path) |
+| `user.notFound` | 404 | `id` | Unknown user |
+| `application.notFound` | 404 | `id` (the application code) | Unknown application |
+| `access.notFound` | 404 | `id` (the application code) | The user has no access to that application |
+| `access.exists` | 422 | `applicationCode` | The user already has access to that application; change its roles instead |
+| `access.lastAdmin` | 422 | — | The last active admin can't lose `ADMIN` on `gatekeeper` |
+| `user.selfDeactivation` | 422 | — | Admins can't deactivate their own account |
 | `conflict.version` | 409 | — | Changed by someone else; reload and retry |
 | `conflict.data` | 409 | — | Conflicts with existing data; reload and retry |
 | `server.error` | 500 | — | Unexpected error |
@@ -170,4 +212,5 @@ Not-found codes always follow `<resource>.notFound` with `args.id`.
 |---|---|---|
 | `NotBlank` | — | Required text, can't be empty |
 | `NotNull` | — | Required value |
+| `NotEmpty` | — | Required list, can't be empty |
 | `Size` | `min`, `max` | Text length between `min` and `max` |
