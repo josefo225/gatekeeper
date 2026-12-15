@@ -54,7 +54,7 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
 
 - **App name:** `gatekeeper`. Base package `com.shk.gatekeeper`, organized by layer:
   `config/`, `controller/`, `service/`, `repository/`, `entity/`, `dto/request/`,
-  `dto/response/`, `exception/`. Server-rendered pages (login, signup) in
+  `dto/response/`, `mapper/`, `exception/`. Server-rendered pages (login, signup) in
   `src/main/resources/templates/`.
 - **Ports (local):** gatekeeper runs on `8081`, its actuator (monitoring) on `8091` (API
   port + 10). Other apps: `mybudget` API `8082` / monitoring `8092`. Management ports are
@@ -67,7 +67,9 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   (`/oauth2/*`, `/.well-known/*`, `/userinfo`) are Spring Authorization Server's own and keep
   their standard paths and error format.
 - **Mapping and docs:** DTOs are mapped to/from entities with MapStruct. OpenAPI/Swagger UI
-  comes from springdoc.
+  comes from springdoc. Neither is in the build yet: add them (version catalog, and the
+  `-Amapstruct.defaultComponentModel=spring` compiler argument) with the first feature that
+  needs them.
 
 ### Identity model
 
@@ -264,7 +266,7 @@ resource. For a resource `Foo`:
 - Soft delete: `boolean active = true`. No hard delete unless the feature asks for it.
 - Map only the columns the feature uses.
 
-### Repository, DTOs, service, controller
+### Repository, DTOs, mapper, service, controller
 
 - `extends JpaRepository<Foo, ID>`, derived query methods. Lists are one
   `default Page<Foo> search(<filters>..., Pageable)` method that builds a Specification
@@ -277,12 +279,9 @@ resource. For a resource `Foo`:
   Update and action requests carry `@NotNull Long version`. Optional text: blank → `null` in
   the compact constructor (tested in `FooRequestsTest`). References use natural keys
   (`applicationCode`), responses embed the related object.
-- **Responses never contain secrets** (password hashes, client secrets, tokens): the response
-  record has no field for them.
-- Mapping by hand: `FooResponse` has a static `from(Foo)` that builds it from the entity
-  (embedding related objects with their own `from`). The service copies a request's fields
-  into the entity on create and update; id, relations, `active`, `version` and secrets are
-  set only by the service's own logic, never copied from a request.
+- **Responses never contain secrets** (password hashes, client secrets, tokens).
+- MapStruct `FooMapper`: `toResponse`, `toEntity`, `update(..., @MappingTarget)`, explicitly
+  ignoring id, relations, `active`, `version` and secrets.
 - Service: `@Service`, `@Transactional(readOnly = true)` on the class, `@Transactional` on
   writes, constructor injection. The acting user comes from the token (one `CurrentUser`
   component). Missing resource → `ResourceNotFoundException`; broken rule →
@@ -298,12 +297,12 @@ resource. For a resource `Foo`:
 
 - `FooServiceTest` (`MockitoExtension`, mocks, `lenient()` for the shared `CurrentUser`
   stub): list (filters / empty), get (found / not found), create (ok / invalid), update and
-  actions (ok / stale version → 409, nothing saved). They also check the response's fields
-  (the mapping) and what was copied into the saved entity.
+  actions (ok / stale version → 409, nothing saved).
 - `FooControllerTest`: standalone MockMvc with the real Jackson config,
   `GlobalExceptionHandler` and `Pageable` support: status codes, JSON fields, query param
   defaults, 400 with `errors`, one mapped exception. Access rules (no token → 401, wrong role
   → 403) are tested where the security config is.
+- `FooMapperTest`: mapped fields, ignored fields never copied, secrets never in the response.
 
 ### Finishing the feature
 
