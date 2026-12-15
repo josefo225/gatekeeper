@@ -29,9 +29,14 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.core.oidc.OidcScopes;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsentService;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
+import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
+import org.springframework.security.oauth2.server.authorization.settings.TokenSettings;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -71,6 +76,23 @@ class AuthorizationServerConfigTest {
 		JWKSource<SecurityContext> jwkSource() throws Exception {
 			return JwkConfig.generatedJwkSource();
 		}
+	}
+
+	/** The bootstrap client of sql/script.sql: public, PKCE required, no consent screen. */
+	static RegisteredClient postmanClient() {
+		return RegisteredClient.withId("9555dadd-3c41-4c11-8d87-7b4c994247cb")
+				.clientId("postman")
+				.clientName("Postman")
+				.clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
+				.authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+				.redirectUri("https://oauth.pstmn.io/v1/callback")
+				.postLogoutRedirectUri("https://oauth.pstmn.io/v1/callback")
+				.scope(OidcScopes.OPENID)
+				.scope(OidcScopes.PROFILE)
+				.scope(OidcScopes.EMAIL)
+				.clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(false).build())
+				.tokenSettings(TokenSettings.builder().accessTokenTimeToLive(Duration.ofMinutes(10)).build())
+				.build();
 	}
 
 	@Autowired
@@ -120,7 +142,7 @@ class AuthorizationServerConfigTest {
 
 	@Test
 	void authorizeWithoutASessionGoesToTheLoginPage() throws Exception {
-		when(registeredClientRepository.findByClientId("postman")).thenReturn(LocalClientsInitializer.postmanClient(Duration.ofMinutes(10)));
+		when(registeredClientRepository.findByClientId("postman")).thenReturn(postmanClient());
 
 		mockMvc.perform(get(AUTHORIZE + PKCE).accept(MediaType.TEXT_HTML))
 				.andExpect(status().isFound())
@@ -129,7 +151,7 @@ class AuthorizationServerConfigTest {
 
 	@Test
 	void aLoggedInUserWithAccessGetsACode() throws Exception {
-		RegisteredClient postman = LocalClientsInitializer.postmanClient(Duration.ofMinutes(10));
+		RegisteredClient postman = postmanClient();
 		when(registeredClientRepository.findByClientId("postman")).thenReturn(postman);
 		when(accessService.findAccess(USER_ID, postman.getId()))
 				.thenReturn(Optional.of(new ClientAccess("gatekeeper", new ArrayList<>(List.of("ADMIN")))));
@@ -142,7 +164,7 @@ class AuthorizationServerConfigTest {
 
 	@Test
 	void aLoggedInUserWithoutAccessGoesToTheWaitingPageInsteadOfGettingACode() throws Exception {
-		RegisteredClient postman = LocalClientsInitializer.postmanClient(Duration.ofMinutes(10));
+		RegisteredClient postman = postmanClient();
 		when(registeredClientRepository.findByClientId("postman")).thenReturn(postman);
 		when(accessService.findAccess(USER_ID, postman.getId())).thenReturn(Optional.empty());
 
@@ -161,7 +183,7 @@ class AuthorizationServerConfigTest {
 
 	@Test
 	void authorizeWithoutPkceIsRefused() throws Exception {
-		when(registeredClientRepository.findByClientId("postman")).thenReturn(LocalClientsInitializer.postmanClient(Duration.ofMinutes(10)));
+		when(registeredClientRepository.findByClientId("postman")).thenReturn(postmanClient());
 
 		mockMvc.perform(get(AUTHORIZE).accept(MediaType.TEXT_HTML))
 				.andExpect(status().isFound())
