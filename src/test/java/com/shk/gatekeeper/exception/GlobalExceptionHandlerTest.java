@@ -22,6 +22,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
@@ -74,6 +76,24 @@ class GlobalExceptionHandlerTest {
 		ProblemDetail problem = handler.handleBusinessRule(new BusinessRuleException("some.rule", "Some rule", Map.of()));
 
 		assertThat(problem.getProperties()).containsEntry("code", "some.rule").doesNotContainKey("args");
+	}
+
+	@Test
+	void missingTokenReturns401WithCode() {
+		ProblemDetail problem = handler.handleUnauthenticated(new InsufficientAuthenticationException("no token"));
+
+		assertThat(problem.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+		assertThat(problem.getProperties()).containsEntry("code", "auth.unauthenticated");
+		// The reason (e.g. which check failed) is not exposed.
+		assertThat(problem.getDetail()).doesNotContain("no token");
+	}
+
+	@Test
+	void missingRoleReturns403WithCode() {
+		ProblemDetail problem = handler.handleForbidden(new AccessDeniedException("denied"));
+
+		assertThat(problem.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
+		assertThat(problem.getProperties()).containsEntry("code", "auth.forbidden");
 	}
 
 	@Test

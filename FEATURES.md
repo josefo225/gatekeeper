@@ -57,7 +57,7 @@ also holds everything required before exposing it (security and the deployment g
       and its `ADMIN` grant on `gatekeeper`. Once the "Passwords" feature adds
       `password_change_required`, the script sets it to `true` for this admin, so the hash in
       the repository is useless after the first login.
-- [ ] **Own API protection:** `/api/v1/**` as a resource server that accepts only tokens with
+- [x] **Own API protection:** `/api/v1/**` as a resource server that accepts only tokens with
       `aud = gatekeeper`; `CurrentUser` from `sub` (also replaces the `system` auditor). 401
       without token, 403 without the needed role (Problem Details with codes).
 - [ ] **Admin API — users and grants:** for `ADMIN` on `gatekeeper`, the loop that approves
@@ -87,11 +87,6 @@ also holds everything required before exposing it (security and the deployment g
       a longer access token lifetime (it would delay revocations and keep a stolen token
       valid longer). Needed by the first app's website, not only by Capacitor apps.
       To decide: the refresh token TTL (sliding, e.g. 30 days).
-- [ ] **Integration guide and first app:** complete `INTEGRATION.md` (register an app and its
-      clients, login flow for React and Capacitor, token claims, how a Spring resource server
-      validates `iss`/`aud` and reads `sub` and `roles`, error codes). Register `mybudget` and
-      its clients. (The mybudget side — resource server, `CurrentUser` from `sub` — is a
-      mybudget feature.)
 - [ ] **Login protection:** login attempts limited per IP by the reverse proxy (a deployment
       step; no lockout in gatekeeper: locking an email would let anyone lock the admin out),
       failed logins counted (Prometheus counter in `AuthenticationEventLogger`; they are
@@ -99,6 +94,11 @@ also holds everything required before exposing it (security and the deployment g
       before the password, so an inactive user's answer skips the bcrypt time and reveals
       that the account exists (unknown emails are already covered by Spring). Required before
       exposing gatekeeper publicly.
+- [ ] **Integration guide and first app:** complete `INTEGRATION.md` (register an app and its
+      clients, login flow for React and Capacitor, token claims, how a Spring resource server
+      validates `iss`/`aud` and reads `sub` and `roles`, error codes). Register `mybudget` and
+      its clients. (The mybudget side — resource server, `CurrentUser` from `sub` — is a
+      mybudget feature.)
 - [ ] **README and deployment guide:** a `README.md` with what the project is, how to
       run it locally, and **every step and setting needed to deploy it**, so no property or
       configuration is forgotten. Every feature that adds something a deployment needs adds
