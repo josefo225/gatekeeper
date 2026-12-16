@@ -7,7 +7,8 @@
     "block-check": "node block-check.mjs",
     "pages": "node pages.mjs",
     "flow": "node flow.mjs",
-    "all": "node block-check.mjs && node pages.mjs && node flow.mjs"
+    "passwords": "node passwords.mjs",
+    "all": "node block-check.mjs && node pages.mjs && node flow.mjs && node passwords.mjs"
   },
   "dependencies": {
     "playwright": "1.66.0"

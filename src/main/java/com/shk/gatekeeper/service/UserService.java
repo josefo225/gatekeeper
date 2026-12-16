@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.shk.gatekeeper.config.CurrentUser;
+import com.shk.gatekeeper.dto.request.PasswordResetRequest;
 import com.shk.gatekeeper.dto.request.SignupRequest;
 import com.shk.gatekeeper.dto.request.UserActiveRequest;
 import com.shk.gatekeeper.dto.response.UserResponse;
@@ -27,8 +28,9 @@ import com.shk.gatekeeper.mapper.UserMapper;
 import com.shk.gatekeeper.repository.UserRepository;
 
 /**
- * Users' accounts: signup, the lookup Spring Security uses to check a login, and the admin
- * API's list, details and deactivation (grants: {@link AccessService}).
+ * Users' accounts: signup, the lookup Spring Security uses to check a login, the forced
+ * password change after an admin's reset, and the admin API's list, details, deactivation and
+ * password reset (grants: {@link AccessService}).
  */
 @Service
 @Transactional(readOnly = true)
@@ -131,6 +133,52 @@ public class UserService implements UserDetailsService {
 
 	private static String blankToNull(String value) {
 		return value == null || value.isBlank() ? null : value.strip();
+	}
+
+	/** Whether the user must choose a new password before continuing (after an admin's reset). */
+	public boolean isPasswordChangeRequired(UUID id) {
+		return userRepository.existsByIdAndPasswordChangeRequiredTrue(id);
+	}
+
+	/**
+	 * The forced change after an admin's reset: checks the current (temporary) password, sets
+	 * the new one and clears the flag.
+	 *
+	 * @throws BusinessRuleException {@code password.currentIncorrect} or {@code password.unchanged}
+	 */
+	@Transactional
+	public void changePassword(UUID id, String currentPassword, String newPassword) {
+		User user = find(id);
+		if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+			log.info("Password change refused: userId={}, reason=currentIncorrect", id);
+			throw new BusinessRuleException("password.currentIncorrect", "The current password is not correct.", Map.of());
+		}
+		if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+			throw new BusinessRuleException("password.unchanged",
+					"The new password must be different from the current one.", Map.of());
+		}
+		user.setPasswordHash(passwordEncoder.encode(newPassword));
+		user.setPasswordChangeRequired(false);
+		userRepository.saveAndFlush(user);
+		log.info("Password changed: userId={}", id);
+	}
+
+	/**
+	 * An admin's reset (how forgotten passwords are handled for now): sets the temporary password
+	 * the admin chose and makes the user change it at the next login. Until then the user gets
+	 * no tokens, also with a session that was already open.
+	 */
+	@Transactional
+	public UserResponse resetPassword(UUID id, PasswordResetRequest request) {
+		User user = find(id);
+		if (user.getVersion() != request.version()) {
+			throw new ObjectOptimisticLockingFailureException(User.class, id);
+		}
+		user.setPasswordHash(passwordEncoder.encode(request.temporaryPassword()));
+		user.setPasswordChangeRequired(true);
+		userRepository.saveAndFlush(user);
+		log.info("Password reset: userId={}, by={}", id, actor());
+		return userMapper.toResponse(user);
 	}
 
 	/** Emails are compared ignoring case and surrounding spaces, and stored that way. */

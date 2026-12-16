@@ -26,6 +26,10 @@ This guide grows with each feature. Sections marked *(coming)* are not available
 - A new account has **no access to any app** until an admin grants it.
 - The **user id** (a UUID) is what identifies a user in every app; it's the tokens' `sub`.
   Emails can change, so apps must never use the email as the user's key.
+- **Forgotten passwords:** for now an admin sets a temporary password (see *Admin API —
+  users and grants*) and gives it to the user. At the next login gatekeeper's **"change
+  password" page** asks for it and for a new password before the user continues to the app.
+  Apps do nothing for this: it happens inside the login flow.
 - The pages are English only and show no app branding.
 
 ## Registering an app
@@ -64,6 +68,10 @@ OIDC/OAuth library (e.g. `oidc-client-ts` for React; for Capacitor, a library th
   gatekeeper's **"waiting for access" page** and is **not** sent back to your app (new users
   have no access until an admin grants it). If access is revoked between the login and the
   code exchange, the token request fails with `invalid_grant`: start the login again.
+- **Temporary password:** a user whose password an admin has reset sees the "change
+  password" page after logging in and only comes back to your app (with a code) once they've
+  chosen a new password. Until then they get no tokens: a token request (or refresh) fails
+  with `invalid_grant`, also for a session that was open before the reset.
 - **Scopes:** `openid` always; add `profile` for `name` and `email` for `email` in the ID
   token and `userinfo`.
 - **The flow:** the app sends the browser to `/oauth2/authorize`; gatekeeper shows its login
@@ -149,6 +157,7 @@ The admin approves new users by granting them access to an application. Base pat
 | `GET` | `/users` | — | Page of users. Filters: `name`, `email` (part of the value, ignoring case and accents), `active`, `hasAccess` (`false` = waiting for access). `page`, `size` (default 20, max 100), `sort` (default `name`) |
 | `GET` | `/users/{id}` | — | One user |
 | `PATCH` | `/users/{id}/active` | `{ "active": false, "version": 3 }` | Deactivate / reactivate (soft delete); returns the user |
+| `PUT` | `/users/{id}/password` | `{ "temporaryPassword": "...", "version": 3 }` | Reset the password; returns the user (never the password) |
 | `POST` | `/users/{id}/access` | `{ "applicationCode": "mybudget", "roles": ["USER"] }` | Grant access → `201` with the grant |
 | `PUT` | `/users/{id}/access/{applicationCode}` | `{ "roles": ["USER", "OWNER"], "version": 0 }` | Replace the roles; returns the grant |
 | `DELETE` | `/users/{id}/access/{applicationCode}` | — | Revoke → `204` |
@@ -156,13 +165,13 @@ The admin approves new users by granting them access to an application. Base pat
 A user (a page is `{ "content": [...], "page": { "size", "number", "totalElements", "totalPages" } }`):
 
 ```json
-{ "id": "3f1c2a9e-...", "email": "ana@example.com", "name": "Ana", "active": true,
+{ "id": "3f1c2a9e-...", "email": "ana@example.com", "name": "Ana", "active": true, "passwordChangeRequired": false,
   "version": 3, "createdAt": "2026-12-15T10:00:00Z", "updatedAt": "...", "updatedBy": "<user id or system>",
   "access": [ { "application": { "code": "mybudget", "name": "My Budget" }, "roles": ["USER"],
                 "version": 0, "createdAt": "...", "updatedAt": "...", "updatedBy": "..." } ] }
 ```
 
-- **`version`:** send back the `version` you read (the user's for `/active`, the grant's for
+- **`version`:** send back the `version` you read (the user's for `/active` and `/password`, the grant's for
   roles). If someone changed it in between: `409 conflict.version`; reload and retry.
 - **Roles:** 1–20 names, each 1–50 characters, free text (each app decides what they mean).
   Surrounding spaces and duplicates are removed; the order is kept.
@@ -171,7 +180,13 @@ A user (a page is `{ "content": [...], "page": { "size", "number", "totalElement
 - **When it applies:** deactivating a user, revoking access or changing roles applies to the
   user's next token (login or refresh), at most 10 minutes later. A deactivated user can't log
   in; their id stays valid in the apps' data.
-- Responses never contain password hashes.
+- **Password reset** (how forgotten passwords are handled for now): the admin chooses a
+  temporary password (12–128 characters, no other rules; field errors `NotNull`, `Size`) and
+  gives it to the user through a safe channel. gatekeeper never generates, returns or logs
+  it. The user's old password stops working at once, `passwordChangeRequired` becomes `true`
+  and the user gets no tokens until they choose a new password at their next login (the
+  temporary password doesn't expire). Their open sessions are sent to the change page too.
+- Responses never contain passwords or password hashes.
 
 ## Admin API — applications and clients
 

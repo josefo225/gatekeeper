@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.shk.gatekeeper.dto.request.PasswordResetRequest;
 import com.shk.gatekeeper.dto.request.UserAccessCreateRequest;
 import com.shk.gatekeeper.dto.request.UserAccessUpdateRequest;
 import com.shk.gatekeeper.dto.request.UserActiveRequest;
@@ -57,6 +58,12 @@ public class UserController {
 	@PatchMapping("/{id}/active")
 	public UserResponse setActive(@PathVariable UUID id, @Valid @RequestBody UserActiveRequest request) {
 		return userService.setActive(id, request);
+	}
+
+	/** Sets a temporary password the user must change at the next login; never returned. */
+	@PutMapping("/{id}/password")
+	public UserResponse resetPassword(@PathVariable UUID id, @Valid @RequestBody PasswordResetRequest request) {
+		return userService.resetPassword(id, request);
 	}
 
 	@PostMapping("/{id}/access")

@@ -54,9 +54,9 @@ also holds everything required before exposing it (security and the deployment g
 - [x] **First admin:** created by `sql/script.sql`, no startup code and no environment
       variables: an `INSERT` of the admin user (generic email `admin@gatekeeper.local`, bcrypt
       hash of a long random password generated for it, kept in the owner's password manager)
-      and its `ADMIN` grant on `gatekeeper`. Once the "Passwords" feature adds
-      `password_change_required`, the script sets it to `true` for this admin, so the hash in
-      the repository is useless after the first login.
+      and its `ADMIN` grant on `gatekeeper`. The script sets `password_change_required` to
+      `true` for this admin ("Passwords" feature), so the hash in the repository is useless
+      after the first login.
 - [x] **Own API protection:** `/api/v1/**` as a resource server that accepts only tokens with
       `aud = gatekeeper`; `CurrentUser` from `sub` (also replaces the `system` auditor). 401
       without token, 403 without the needed role (Problem Details with codes).
@@ -69,14 +69,16 @@ also holds everything required before exposing it (security and the deployment g
 - [x] **Admin API — applications and clients:** CRUD of applications (code fixed after
       creation, soft delete) and of their OAuth2 clients (client id, redirect URIs, allowed
       scopes, public client with PKCE). The `gatekeeper` application can't be closed.
-- [ ] **Passwords:** a `password_change_required` column on `user_account`: a user with it
+- [x] **Passwords:** a `password_change_required` column on `user_account`: a user with it
       must change their password at the next login before continuing (a "change password"
       page in the login flow). The script sets it to `true` for the first admin. For `ADMIN`
       on `gatekeeper`: **reset a user's password** (a new temporary password, and the user
       must change it; this is how forgotten passwords are handled in Phase 1). Temporary
       passwords are never returned or logged.
-      To decide: the admin types the temporary password (same 12–128 policy) or gatekeeper
-      generates it; whether it expires.
+      Decided: the admin types the temporary password (same 12–128 policy; generating it would
+      mean returning it) and it doesn't expire (it only works until the forced change). The
+      change page asks for the temporary password again (an old session can't set a new
+      password without it), and no tokens are issued while the change is pending.
 - [ ] **Refresh tokens for public clients:** browser and Capacitor clients (public, PKCE) get
       refresh tokens, rotated on every use, and can refresh and revoke them. Spring
       Authorization Server refuses this by default (its refresh token generator skips public
@@ -119,8 +121,9 @@ also holds everything required before exposing it (security and the deployment g
       - CORS: `gatekeeper.cors.allowed-origins` = the apps' browser origins.
       - Optional: `gatekeeper.token.access-ttl` (default 10 minutes).
       - First admin: created by the script; its generated password goes to the owner's
-        password manager and must be changed at the first login (`password_change_required`,
-        "Passwords" feature).
+        password manager and must be changed at the first login (`password_change_required`
+        is `true` in the script): log in once right after deploying and choose the admin's
+        real password, also kept in the password manager.
       - Clients: the script registers the public `postman` client (callback
         `https://oauth.pstmn.io/v1/callback`) to reach the admin API; register the apps' clients
         through the API, then delete `postman` once the Admin UI replaces it (or keep it for
@@ -133,8 +136,8 @@ also holds everything required before exposing it (security and the deployment g
       environment variables, …), together with the deployment target.
 - [ ] **Admin UI:** a small web app in its own repository (a client of the `gatekeeper`
         application, logging in through gatekeeper's login page) for the admin API: users,
-        grants and roles, applications and clients. Until then the admin API is used from
-        Postman with the authorization code flow.
+        grants and roles, password resets, applications and clients. Until then the admin
+        API is used from Postman with the authorization code flow.
 
 ## Phase 2 — extras
 

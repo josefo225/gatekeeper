@@ -27,6 +27,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.shk.gatekeeper.service.AccessService;
+import com.shk.gatekeeper.service.UserService;
 
 /**
  * gatekeeper as an OAuth 2.1 / OpenID Connect authorization server (Spring Authorization
@@ -45,7 +46,8 @@ public class AuthorizationServerConfig {
 	@Bean
 	@Order(1)
 	SecurityFilterChain authorizationServerSecurityFilterChain(HttpSecurity http,
-			RegisteredClientRepository registeredClientRepository, AccessService accessService) throws Exception {
+			RegisteredClientRepository registeredClientRepository, AccessService accessService, UserService userService)
+			throws Exception {
 		http
 				.oauth2AuthorizationServer(authorizationServer -> {
 					http.securityMatcher(authorizationServer.getEndpointsMatcher());
@@ -56,9 +58,10 @@ public class AuthorizationServerConfig {
 				.oauth2ResourceServer(resourceServer -> resourceServer.jwt(Customizer.withDefaults()))
 				// Browser apps call the token endpoint (and userinfo, revoke) from their origin.
 				.cors(Customizer.withDefaults())
-				// A logged-in user without access to the app sees the "waiting for access" page.
-				.with(new AccessPendingConfigurer(new AccessPendingFilter(registeredClientRepository, accessService)),
-						Customizer.withDefaults())
+				// A logged-in user must first change a temporary password, then, without access to the
+				// app, sees the "waiting for access" page.
+				.with(new LoginFlowConfigurer(new PasswordChangeFilter(userService),
+						new AccessPendingFilter(registeredClientRepository, accessService)), Customizer.withDefaults())
 				// A browser that isn't logged in yet goes to the login page, then back here.
 				.exceptionHandling(exceptions -> exceptions.defaultAuthenticationEntryPointFor(
 						new LoginUrlAuthenticationEntryPoint("/login"), htmlRequests()));
@@ -107,22 +110,26 @@ public class AuthorizationServerConfig {
 	}
 
 	/**
-	 * Puts {@link AccessPendingFilter} right before Spring's authorization endpoint. Spring adds its
-	 * endpoint filters only when the chain is built, so this runs then too (after Spring's
-	 * configurer, which was added first); adding the filter directly in the chain's method is too
-	 * early to place it relative to the endpoint.
+	 * Puts {@link PasswordChangeFilter} and then {@link AccessPendingFilter} right before Spring's
+	 * authorization endpoint (filters at the same position keep the order they are added in).
+	 * Spring adds its endpoint filters only when the chain is built, so this runs then too (after
+	 * Spring's configurer, which was added first); adding the filters directly in the chain's
+	 * method is too early to place them relative to the endpoint.
 	 */
-	static final class AccessPendingConfigurer extends AbstractHttpConfigurer<AccessPendingConfigurer, HttpSecurity> {
+	static final class LoginFlowConfigurer extends AbstractHttpConfigurer<LoginFlowConfigurer, HttpSecurity> {
 
-		private final AccessPendingFilter filter;
+		private final PasswordChangeFilter passwordChangeFilter;
+		private final AccessPendingFilter accessPendingFilter;
 
-		AccessPendingConfigurer(AccessPendingFilter filter) {
-			this.filter = filter;
+		LoginFlowConfigurer(PasswordChangeFilter passwordChangeFilter, AccessPendingFilter accessPendingFilter) {
+			this.passwordChangeFilter = passwordChangeFilter;
+			this.accessPendingFilter = accessPendingFilter;
 		}
 
 		@Override
 		public void configure(HttpSecurity http) {
-			http.addFilterBefore(filter, OAuth2AuthorizationEndpointFilter.class);
+			http.addFilterBefore(passwordChangeFilter, OAuth2AuthorizationEndpointFilter.class);
+			http.addFilterBefore(accessPendingFilter, OAuth2AuthorizationEndpointFilter.class);
 		}
 	}
 }

@@ -69,6 +69,22 @@ button:hover {
 	background: #1d4ed8;
 }
 
+/* A secondary action shown as a link (e.g. "Log out" under a form). */
+button.link {
+	width: auto;
+	margin: 0;
+	padding: 0;
+	background: none;
+	color: #2563eb;
+	font-weight: normal;
+	text-decoration: underline;
+}
+
+button.link:hover {
+	background: none;
+	color: #1d4ed8;
+}
+
 a {
 	color: #2563eb;
 }

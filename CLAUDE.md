@@ -94,8 +94,17 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   1. The password is **long and random** (20+ characters, generated, kept only in the owner's
      password manager), never a human-chosen one. The script holds only its bcrypt hash.
   2. The admin **must change the password at the first login** (`password_change_required =
-     true` in the script, once that column exists).
+     true` in the script).
   3. A **generic email** (`admin@gatekeeper.local`), never personal data in the repository.
+- **Passwords:** an admin's reset (`PUT /api/v1/users/{id}/password`) sets a temporary
+  password the admin typed (12–128, never generated, returned or logged; no expiry) and
+  `password_change_required`. While it is set the user gets no tokens (`AccessService`) and
+  `PasswordChangeFilter` (in the OAuth2 chain before `AccessPendingFilter`, and in the pages
+  chain) sends their login session to `/change-password`, saving the request so they
+  continue to the app afterwards. The flag is read from the database on each page request,
+  so a reset also reaches open sessions. The change page asks for the temporary password
+  again, changes the session id and is only for flagged users (voluntary changes: the "Me"
+  endpoints).
 - **App-specific data stays in each app** (e.g. mybudget's base currency). gatekeeper only
   knows identity and access.
 
@@ -110,7 +119,8 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   `roles` (the user's roles for that application only), standard `iss`, `iat`, `exp`. No
   personal data beyond that (email and name go in the OIDC ID token / `userinfo`, by scope).
   Added by `TokenClaimsCustomizer`; a client with no application gets no token.
-- **Access check:** the rule (user active + grant for the client's application) lives only in
+- **Access check:** the rule (user active, no pending password change, grant for the client's
+  application) lives only in
   `AccessService`. It is enforced when every access token is issued (`TokenClaimsCustomizer`,
   `invalid_grant`; this also covers refreshes). `AccessPendingFilter`, placed right before
   Spring's authorization endpoint, only sends a logged-in user without access to the
