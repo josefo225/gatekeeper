@@ -1,4 +1,4 @@
-package com.shk.gatekeeper.controller;
+package com.shk.gatekeeper.controller.page;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;

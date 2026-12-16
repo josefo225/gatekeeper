@@ -39,10 +39,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-import com.shk.gatekeeper.controller.HomeController;
-import com.shk.gatekeeper.controller.LoginController;
-import com.shk.gatekeeper.controller.PasswordChangeController;
-import com.shk.gatekeeper.controller.SignupController;
+import com.shk.gatekeeper.controller.page.HomeController;
+import com.shk.gatekeeper.controller.page.LoginController;
+import com.shk.gatekeeper.controller.page.PasswordChangeController;
+import com.shk.gatekeeper.controller.page.SignupController;
 import com.shk.gatekeeper.entity.User;
 import com.shk.gatekeeper.mapper.UserMapper;
 import com.shk.gatekeeper.repository.UserRepository;

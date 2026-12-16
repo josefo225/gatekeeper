@@ -1,4 +1,4 @@
-package com.shk.gatekeeper.controller;
+package com.shk.gatekeeper.controller.api;
 
 import java.util.List;
 
