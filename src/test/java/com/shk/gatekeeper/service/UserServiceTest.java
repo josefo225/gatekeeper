@@ -297,10 +297,13 @@ class UserServiceTest {
 	}
 
 	@Test
-	void loginLookupReturnsAnInactiveUserAsDisabled() {
+	void loginLookupTreatsAnInactiveUserAsUnknown() {
+		// Like an unknown email, so Spring runs its dummy password check: the same timing.
 		when(userRepository.findByEmail("ana@example.com")).thenReturn(Optional.of(user(false)));
 
-		assertThat(userService.loadUserByUsername("ana@example.com").isEnabled()).isFalse();
+		assertThatThrownBy(() -> userService.loadUserByUsername("ana@example.com"))
+				.isInstanceOf(UsernameNotFoundException.class)
+				.hasMessageNotContaining("ana@example.com");
 	}
 
 	@Test

@@ -7,6 +7,8 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
@@ -24,7 +26,8 @@ class AuthenticationEventLoggerTest {
 
 	private static final String EMAIL = "ana@example.com";
 
-	private final AuthenticationEventLogger eventLogger = new AuthenticationEventLogger();
+	private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+	private final AuthenticationEventLogger eventLogger = new AuthenticationEventLogger(meterRegistry);
 	private final Logger logger = (Logger) LoggerFactory.getLogger(AuthenticationEventLogger.class);
 	private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
 
@@ -46,6 +49,8 @@ class AuthenticationEventLoggerTest {
 		eventLogger.onLoginSucceeded(new InteractiveAuthenticationSuccessEvent(authenticated, getClass()));
 
 		assertThat(messages()).containsExactly("Login succeeded: userId=3f1c-user-id");
+		assertThat(attempts("success")).isEqualTo(1);
+		assertThat(attempts("failure")).isZero();
 	}
 
 	@Test
@@ -58,6 +63,8 @@ class AuthenticationEventLoggerTest {
 		assertThat(messages()).containsExactly("Login failed: reason=BadCredentialsException",
 				"Login failed: reason=DisabledException");
 		assertThat(String.join(" ", messages())).doesNotContain(EMAIL).doesNotContain("a wrong password");
+		assertThat(attempts("failure")).isEqualTo(2);
+		assertThat(attempts("success")).isZero();
 	}
 
 	@Test
@@ -67,6 +74,11 @@ class AuthenticationEventLoggerTest {
 		eventLogger.onLoginFailed(new AuthenticationFailureBadCredentialsEvent(other, new BadCredentialsException("x")));
 
 		assertThat(appender.list).isEmpty();
+		assertThat(attempts("failure")).isZero();
+	}
+
+	private double attempts(String result) {
+		return meterRegistry.get("gatekeeper.login.attempts").tag("result", result).counter().count();
 	}
 
 	private List<String> messages() {

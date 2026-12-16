@@ -201,6 +201,12 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   message for "unknown email", "wrong password" and "inactive user". Signing up with an email
   that already has an account shows the same "Account created" message and creates nothing
   (logged without the email).
+- **Every failed login takes the same time:** `UserService.loadUserByUsername` treats an
+  inactive user as unknown (`UsernameNotFoundException`), so Spring runs its dummy bcrypt for
+  them as for an unknown email (it would check "disabled" before the password and answer
+  faster). Logged as `Login refused: userId=…, reason=inactive`. No lockout (it would let
+  anyone lock the admin out): attempts are limited per IP by the reverse proxy, and counted
+  (`gatekeeper.login.attempts`, tag `result`, in `AuthenticationEventLogger`).
 - **The logged-in user's name is their id, not their email:** `UserService.loadUserByUsername`
   looks the user up by email but returns the id as the username, so `authentication.getName()`
   (and the tokens' `sub`) is always the user id.
