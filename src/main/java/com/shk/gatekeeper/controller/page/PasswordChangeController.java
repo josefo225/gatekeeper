@@ -1,4 +1,4 @@
-package com.shk.gatekeeper.controller;
+package com.shk.gatekeeper.controller.page;
 
 import java.security.Principal;
 import java.util.UUID;

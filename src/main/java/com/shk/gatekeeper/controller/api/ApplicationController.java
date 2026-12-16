@@ -1,4 +1,4 @@
-package com.shk.gatekeeper.controller;
+package com.shk.gatekeeper.controller.api;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;

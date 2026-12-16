@@ -46,8 +46,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
-import com.shk.gatekeeper.controller.LoginController;
-import com.shk.gatekeeper.controller.AccessPendingController;
+import com.shk.gatekeeper.controller.page.LoginController;
+import com.shk.gatekeeper.controller.page.AccessPendingController;
 import com.shk.gatekeeper.mapper.UserMapper;
 import com.shk.gatekeeper.repository.UserRepository;
 import com.shk.gatekeeper.service.AccessService;

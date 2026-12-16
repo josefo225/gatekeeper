@@ -53,7 +53,8 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
 ### General
 
 - **App name:** `gatekeeper`. Base package `com.shk.gatekeeper`, organized by layer:
-  `config/`, `controller/`, `service/`, `repository/`, `entity/`, `dto/request/`,
+  `config/`, `controller/api/` (REST controllers, `/api/v1/**`), `controller/page/`
+  (server-rendered pages and their forms), `service/`, `repository/`, `entity/`, `dto/request/`,
   `dto/response/`, `mapper/`, `exception/`. Server-rendered pages (login, signup) in
   `src/main/resources/templates/`.
 - **Ports (local):** gatekeeper runs on `8081`, its actuator (monitoring) on `8091` (API
@@ -317,7 +318,7 @@ resource. For a resource `Foo`:
   `BusinessRuleException("<resource>.<problem>", "<English message>", Map.of(...))`; unique
   values checked with `exists...` first. Updates and actions check the version explicitly
   (`ObjectOptimisticLockingFailureException` → 409) and `saveAndFlush`.
-- Controller: `@RestController`, `/api/v1/foos`, thin. `GET` list → `PagedModel` with
+- Controller: `@RestController` in `controller/api/`, `/api/v1/foos`, thin. `GET` list → `PagedModel` with
   `@SortDefault`; `GET /{id}`; `POST` → 201; `PUT /{id}` full update with version;
   `PATCH /{id}/<field>` single-field actions (e.g. `/active`); no `DELETE` on soft-deleted
   resources. `@Valid @RequestBody` on bodies.
