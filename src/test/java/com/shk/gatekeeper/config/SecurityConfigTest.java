@@ -2,6 +2,9 @@ package com.shk.gatekeeper.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -33,9 +36,11 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
@@ -62,11 +67,14 @@ class SecurityConfigTest {
 
 	private static final UUID USER_ID = UUID.randomUUID();
 	private static final String PASSWORD = "a long password";
+	/** Hashed once, outside the watched encoder (calling a spy while stubbing breaks Mockito). */
+	private static final String PASSWORD_HASH = PasswordEncoderFactories.createDelegatingPasswordEncoder().encode(PASSWORD);
 
 	@Autowired
 	private MockMvc mockMvc;
 
-	@Autowired
+	/** The real encoder, watched: every failed login must run a password check (same timing). */
+	@MockitoSpyBean
 	private PasswordEncoder passwordEncoder;
 
 	@MockitoBean
@@ -221,6 +229,21 @@ class SecurityConfigTest {
 	}
 
 	@Test
+	void everyFailedLoginChecksAPasswordSoTheyAllTakeTheSameTime() throws Exception {
+		when(userRepository.findByEmail("ana@example.com")).thenReturn(Optional.of(account(true)));
+		when(userRepository.findByEmail("old@example.com")).thenReturn(Optional.of(account(false)));
+		when(userRepository.findByEmail("nobody@example.com")).thenReturn(Optional.empty());
+
+		for (String email : new String[] { "ana@example.com", "old@example.com", "nobody@example.com" }) {
+			String password = email.startsWith("ana") ? "wrong password!" : PASSWORD;
+			clearInvocations(passwordEncoder);
+			mockMvc.perform(formLogin("/login").userParameter("email").user(email).password(password))
+					.andExpect(redirectedUrl("/login?error"));
+			verify(passwordEncoder).matches(eq(password), anyString());
+		}
+	}
+
+	@Test
 	void logoutGoesToTheLoginPageWithAMessage() throws Exception {
 		mockMvc.perform(post("/logout").with(csrf()).with(loggedIn()))
 				.andExpect(redirectedUrl("/login?logout"))
@@ -308,7 +331,7 @@ class SecurityConfigTest {
 		user.setId(USER_ID);
 		user.setEmail("ana@example.com");
 		user.setName("Ana");
-		user.setPasswordHash(passwordEncoder.encode(PASSWORD));
+		user.setPasswordHash(PASSWORD_HASH);
 		user.setActive(active);
 		return user;
 	}

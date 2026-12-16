@@ -90,13 +90,16 @@ also holds everything required before exposing it (security and the deployment g
       valid longer). Needed by the first app's website, not only by Capacitor apps.
       Decided: 30 days, sliding (every refresh issues a new token valid 30 days from then);
       reuse detection left for Phase 2 ("Refresh token reuse detection").
-- [ ] **Login protection:** login attempts limited per IP by the reverse proxy (a deployment
+- [x] **Login protection:** login attempts limited per IP by the reverse proxy (a deployment
       step; no lockout in gatekeeper: locking an email would let anyone lock the admin out),
       failed logins counted (Prometheus counter in `AuthenticationEventLogger`; they are
       already logged), and the same timing for every failed login: Spring checks "disabled"
       before the password, so an inactive user's answer skips the bcrypt time and reveals
       that the account exists (unknown emails are already covered by Spring). Required before
       exposing gatekeeper publicly.
+      Done: inactive users are treated as unknown at login (Spring's dummy bcrypt runs for
+      them too); counter `gatekeeper.login.attempts` (`result` = `success` / `failure`); the
+      per-IP limit is in the deployment checklist.
 - [ ] **Integration guide and first app:** complete `INTEGRATION.md` (register an app and its
       clients, login flow for React and Capacitor, token claims, how a Spring resource server
       validates `iss`/`aud` and reads `sub` and `roles`, error codes). Register `mybudget` and
@@ -131,7 +134,17 @@ also holds everything required before exposing it (security and the deployment g
         `https://oauth.pstmn.io/v1/callback`) to reach the admin API; register the apps' clients
         through the API, then delete `postman` once the Admin UI replaces it (or keep it for
         the admin's own use). Add each web client's origin to `gatekeeper.cors.allowed-origins`.
-      - Reverse proxy: limit login attempts (`POST /login`) per IP ("Login protection").
+      - Reverse proxy: limit `POST /login` and `POST /signup` per client IP ("Login
+        protection"; gatekeeper has no lockout), e.g. about 10 a minute with a small burst,
+        answering 429; only `POST`, so the pages themselves still load. With nginx, for example
+        (an empty key is not limited):
+        `map $request_method $login_key { POST $binary_remote_addr; default ""; }`,
+        `limit_req_zone $login_key zone=login:10m rate=10r/m;`, `limit_req_status 429;` and,
+        in `location = /login` and `location = /signup`, `limit_req zone=login burst=5 nodelay;`.
+        gatekeeper must see the real client IP in its logs (`server.forward-headers-strategy`,
+        above).
+      - Monitoring: alert on a rise of `gatekeeper_login_attempts_total{result="failure"}`
+        (someone guessing passwords).
       - Management port `8091` never public; never activate the `local` profile.
       - JSON logs: `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`.
       - Don't expose gatekeeper publicly before every Phase 1 feature is done.

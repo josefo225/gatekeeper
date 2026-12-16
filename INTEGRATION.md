@@ -30,6 +30,9 @@ This guide grows with each feature. Sections marked *(coming)* are not available
   users and grants*) and gives it to the user. At the next login gatekeeper's **"change
   password" page** asks for it and for a new password before the user continues to the app.
   Apps do nothing for this: it happens inside the login flow.
+- **Too many attempts:** login and signup attempts are limited per IP address (by the
+  reverse proxy in front of gatekeeper); past the limit the page answers `429 Too Many
+  Requests` for a while. There is no account lockout.
 - The pages are English only and show no app branding.
 
 ## Registering an app

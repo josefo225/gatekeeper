@@ -110,16 +110,22 @@ public class UserService implements UserDetailsService {
 	/**
 	 * Spring Security's lookup for the login form, by email (any case). The authenticated
 	 * name is the user's <b>id</b>, not the email: it becomes the tokens' {@code sub}.
-	 * Inactive users are returned as disabled, so Spring refuses the login.
+	 * <p>
+	 * Inactive users are treated as unknown, not returned as disabled: Spring checks
+	 * "disabled" before the password, so their answer would skip the bcrypt time and reveal that
+	 * the account exists. For an unknown user Spring runs a dummy bcrypt instead, so every
+	 * failed login takes the same time, and shows the same error (no user enumeration).
 	 */
 	@Override
 	public UserDetails loadUserByUsername(String email) {
 		User user = userRepository.findByEmail(normalizeEmail(email))
-				// Spring shows the same error as for a wrong password (no user enumeration).
 				.orElseThrow(() -> new UsernameNotFoundException("Unknown user"));
+		if (!user.isActive()) {
+			log.info("Login refused: userId={}, reason=inactive", user.getId());
+			throw new UsernameNotFoundException("Unknown user");
+		}
 		return org.springframework.security.core.userdetails.User.withUsername(user.getId().toString())
 				.password(user.getPasswordHash())
-				.disabled(!user.isActive())
 				.build();
 	}
 
