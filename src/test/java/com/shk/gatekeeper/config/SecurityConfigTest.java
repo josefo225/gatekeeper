@@ -39,6 +39,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -63,6 +64,7 @@ import com.shk.gatekeeper.service.UserService;
 @WebMvcTest(controllers = { LoginController.class, SignupController.class, HomeController.class,
 		PasswordChangeController.class })
 @Import({ SecurityConfig.class, UserService.class, CurrentUser.class, AuthorizationServerConfigTest.TestKey.class })
+@TestPropertySource(properties = "spring.security.oauth2.authorizationserver.issuer=" + AuthorizationServerConfigTest.ISSUER)
 class SecurityConfigTest {
 
 	private static final UUID USER_ID = UUID.randomUUID();

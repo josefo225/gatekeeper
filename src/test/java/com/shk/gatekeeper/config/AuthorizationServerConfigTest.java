@@ -79,11 +79,12 @@ import com.shk.gatekeeper.service.UserService;
 		AuthorizationServerConfigTest.TestKey.class })
 @ImportAutoConfiguration({ OAuth2AuthorizationServerAutoConfiguration.class,
 		OAuth2AuthorizationServerJwtAutoConfiguration.class })
-@TestPropertySource(properties = "gatekeeper.cors.allowed-origins=http://localhost:5173")
+@TestPropertySource(properties = { "gatekeeper.cors.allowed-origins=http://localhost:5173",
+		"spring.security.oauth2.authorizationserver.issuer=" + AuthorizationServerConfigTest.ISSUER })
 class AuthorizationServerConfigTest {
 
 	private static final UUID USER_ID = UUID.randomUUID();
-	private static final String ISSUER = "http://localhost:8081";
+	static final String ISSUER = "http://localhost:8081";
 	private static final String AUTHORIZE = "/oauth2/authorize?response_type=code&client_id=postman"
 			+ "&redirect_uri=https://oauth.pstmn.io/v1/callback&scope=openid&state=xyz";
 	private static final String PKCE = "&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"

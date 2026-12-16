@@ -41,9 +41,9 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   [INTEGRATION.md](INTEGRATION.md) in the same change. That file is the guide for every app
   (backend and frontend) that connects to gatekeeper.
 - **Deployment notes.** When a feature adds something a deployment needs (a property, a
-  file, a secret, a database step, a network rule), add it to the checklist of the "README
-  and deployment guide" feature in [FEATURES.md](FEATURES.md) in the same change (or to
-  `README.md` once that feature is done), so no setting is forgotten when deploying.
+  file, a secret, a database step, a network rule), add it to the *Deploy* section of
+  [README.md](README.md) in the same change (a new setting goes in its settings table, with
+  its environment variable), so no setting is forgotten when deploying.
 - **Temporary fixes are hardcoded** with a `TEMPORARY:` comment that explains what replaces
   them and when. Configuration properties and environment variables are only for settings
   that will stay.
@@ -62,6 +62,11 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   never public.
 - **Issuer URL (local):** `http://localhost:8081`. Apps configure it as their issuer; it must
   be the exact URL apps and browsers use.
+- **Settings:** production settings are environment variables (documented in the README's
+  settings table). Required settings have **no defaults** in `application.properties`
+  (database, issuer, signing keys), so a deployment that forgets one fails at startup; the
+  local values live in `application-local.properties` (profile `local`, set by `bootRun`).
+  Tests that load the security configuration set the issuer with `@TestPropertySource`.
 - **Language:** everything in code is English (names, comments, SQL, messages, pages).
 - **API:** versioned under `/api/v1/...`, thin controllers, business logic in services,
   errors as RFC 9457 Problem Details, pagination with `Pageable`. The OAuth2/OIDC endpoints
