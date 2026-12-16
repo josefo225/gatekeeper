@@ -100,10 +100,10 @@ also holds everything required before exposing it (security and the deployment g
       Done: inactive users are treated as unknown at login (Spring's dummy bcrypt runs for
       them too); counter `gatekeeper.login.attempts` (`result` = `success` / `failure`); the
       per-IP limit is in the deployment checklist.
-- [ ] **Integration guide and first app:** complete `INTEGRATION.md` (register an app and its
-      clients, login flow for React and Capacitor, token claims, how a Spring resource server
+- [~] **Integration guide and first app:** complete `INTEGRATION.md` (register an app and its
+      clients, login flow for web apps (React), token claims, how a Spring resource server
       validates `iss`/`aud` and reads `sub` and `roles`, error codes). Register `mybudget` and
-      its clients. (The mybudget side — resource server, `CurrentUser` from `sub` — is a
+      its web client (the mobile app is the Phase 2 "Mobile app (Capacitor)"). (The mybudget side — resource server, `CurrentUser` from `sub` — is a
       mybudget feature.)
 - [ ] **README and deployment guide:** a `README.md` with what the project is, how to
       run it locally, and **every step and setting needed to deploy it**, so no property or
@@ -134,6 +134,11 @@ also holds everything required before exposing it (security and the deployment g
         `https://oauth.pstmn.io/v1/callback`) to reach the admin API; register the apps' clients
         through the API, then delete `postman` once the Admin UI replaces it (or keep it for
         the admin's own use). Add each web client's origin to `gatekeeper.cors.allowed-origins`.
+      - mybudget: as in INTEGRATION.md's example, with the production URL: the `mybudget`
+        application, the `mybudget-web` client (redirect `https://<mybudget web>/callback`,
+        post-logout `https://<mybudget web>/`), that origin in
+        `gatekeeper.cors.allowed-origins`, and the users' `USER` grants. mybudget's backend sets
+        gatekeeper's public URL as its `issuer-uri`.
       - Reverse proxy: limit `POST /login` and `POST /signup` per client IP ("Login
         protection"; gatekeeper has no lockout), e.g. about 10 a minute with a small burst,
         answering 429; only `POST`, so the pages themselves still load. With nginx, for example
@@ -168,6 +173,14 @@ Not needed for the goal; done after gatekeeper is live, in any order the owner c
 - [ ] **Password reset by email:** "forgot password" by email with a single-use, short-lived
       link (self-service; in Phase 1 an admin resets the password). Needs an email sender
       (to decide: SMTP provider).
+- [ ] **Mobile app (Capacitor):** the first frontend is web; the mobile app is discussed once
+      Phase 1 is done. Register `mybudget-mobile` with a private-scheme redirect (reverse
+      domain, e.g. `com.example.mybudget:/callback`, fixed once the app is published), add the
+      WebView origins to `gatekeeper.cors.allowed-origins` (`capacitor://localhost`,
+      `https://localhost`), and document in `INTEGRATION.md` the login in the system browser,
+      catching the redirect (`appUrlOpen`, Android intent filter, iOS URL scheme), storing the
+      refresh token in secure storage, and local development on a device (the issuer URL
+      must be reachable as is, e.g. `adb reverse tcp:8081 tcp:8081`).
 - [ ] **Email verification:** a new user confirms their email before an admin can grant access.
 - [ ] **Audit log:** who granted, revoked, deactivated, when (admin actions), stored and
       queryable.
