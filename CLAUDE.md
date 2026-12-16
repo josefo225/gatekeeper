@@ -146,12 +146,25 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   reached from Postman in every environment. Its settings are Spring's JSON format, written
   by hand: check them against a client saved by `ClientService` when upgrading Spring
   Authorization Server.
-- **Refresh token:** rotated on every use (a used refresh token can't be reused). Every
-  refresh checks again that the user is active and still has a grant: revoking access or
-  deactivating a user takes effect at the next refresh (within the access token's TTL).
-  Instant revocation is not supported for now. Spring doesn't give refresh tokens to public
-  clients: the "Refresh tokens for public clients" feature extends it (its own extension
-  points, no backend-for-frontend).
+- **Refresh token:** opaque, for every client (public ones included), rotated on every use (a
+  used refresh token can't be reused), lifetime `gatekeeper.token.refresh-ttl` (default 30
+  days) from the last refresh (sliding), set per client when it is registered. Every refresh
+  checks the access rule again: revoking access, deactivating a user or resetting their
+  password takes effect at the next refresh (within the access token's TTL). Instant
+  revocation and reuse detection are not supported for now (Phase 2). Spring refuses refresh
+  tokens for public clients, so gatekeeper extends it through its own extension points (no
+  backend-for-frontend):
+  - `PublicClientRefreshTokenGenerator`: Spring's opaque value (its key generator), without
+    the public-client check. It is part of gatekeeper's `OAuth2TokenGenerator` bean, with
+    Spring's `JwtGenerator` and `TokenClaimsCustomizer`; that bean replaces Spring's default,
+    which also adds DPoP/mTLS `cnf` claims (not used by gatekeeper).
+  - `PublicClientAuthenticationConverter` + `PublicClientAuthenticationProvider`: a refresh
+    (`/oauth2/token`, `grant_type=refresh_token`) or revocation (`/oauth2/revoke`) with only
+    a public client's `client_id`. They run before Spring's; the code exchange keeps Spring's
+    PKCE check, introspection stays closed to public clients, and Spring checks that the
+    token belongs to the client.
+  - Logout (`/connect/logout`) ends the gatekeeper session but doesn't delete tokens: apps
+    revoke their refresh token first (INTEGRATION.md).
 - **Signing keys:** RSA, published at `/oauth2/jwks` with the key's thumbprint as `kid`. Keys
   must survive restarts (otherwise every issued token breaks): two PEM files
   (`gatekeeper.jwt.public-key` X.509, `gatekeeper.jwt.private-key` PKCS#8; no keystore),

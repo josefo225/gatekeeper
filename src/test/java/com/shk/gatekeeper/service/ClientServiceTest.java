@@ -43,6 +43,7 @@ import com.shk.gatekeeper.repository.ApplicationRepository;
 class ClientServiceTest {
 
 	private static final Duration TTL = Duration.ofMinutes(10);
+	private static final Duration REFRESH_TTL = Duration.ofDays(30);
 	private static final String WEB = "https://budget.example.com/callback";
 
 	private final RegisteredClientRepository registeredClientRepository = mock(RegisteredClientRepository.class);
@@ -51,7 +52,7 @@ class ClientServiceTest {
 	private final JdbcOperations jdbcOperations = mock(JdbcOperations.class);
 	private final CurrentUser currentUser = mock(CurrentUser.class);
 	private final ClientService service = new ClientService(registeredClientRepository, applicationRepository,
-			applicationMapper, jdbcOperations, currentUser, TTL);
+			applicationMapper, jdbcOperations, currentUser, TTL, REFRESH_TTL);
 
 	private final Application mybudget = application(7L, "mybudget", true);
 
@@ -140,13 +141,16 @@ class ClientServiceTest {
 		assertThat(client.getClientId()).isEqualTo("mybudget-web");
 		assertThat(client.getClientSecret()).isNull();
 		assertThat(client.getClientAuthenticationMethods()).containsExactly(ClientAuthenticationMethod.NONE);
-		assertThat(client.getAuthorizationGrantTypes()).containsExactly(AuthorizationGrantType.AUTHORIZATION_CODE);
+		assertThat(client.getAuthorizationGrantTypes()).containsExactlyInAnyOrder(AuthorizationGrantType.AUTHORIZATION_CODE,
+				AuthorizationGrantType.REFRESH_TOKEN);
 		assertThat(client.getRedirectUris()).containsExactly(WEB);
 		assertThat(client.getPostLogoutRedirectUris()).containsExactly("https://budget.example.com/");
 		assertThat(client.getScopes()).containsExactlyInAnyOrder("openid", "profile");
 		assertThat(client.getClientSettings().isRequireProofKey()).isTrue();
 		assertThat(client.getClientSettings().isRequireAuthorizationConsent()).isFalse();
 		assertThat(client.getTokenSettings().getAccessTokenTimeToLive()).isEqualTo(TTL);
+		assertThat(client.getTokenSettings().getRefreshTokenTimeToLive()).isEqualTo(REFRESH_TTL);
+		assertThat(client.getTokenSettings().isReuseRefreshTokens()).isFalse();
 		assertThat(client.getClientIdIssuedAt()).isNotNull();
 		verify(applicationRepository).addClient(client.getId(), 7L);
 	}

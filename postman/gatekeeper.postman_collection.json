@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "gatekeeper",
-    "description": "gatekeeper identity service API. Import in Postman (Import > file). Set the variables for other environments. Requests use OAuth2 authorization code + PKCE (configured on the collection): open the collection's Authorization tab and click 'Get New Access Token'; Postman opens gatekeeper's login page in your browser and gets the token back through its callback (https://oauth.pstmn.io/v1/callback). With the local profile, gatekeeper registers the 'postman' client (public, PKCE) at startup. Access tokens last 10 minutes; get a new one when they expire.",
+    "description": "gatekeeper identity service API. Import in Postman (Import > file). Set the variables for other environments. Requests use OAuth2 authorization code + PKCE (configured on the collection): open the collection's Authorization tab and click 'Get New Access Token'; Postman opens gatekeeper's login page in your browser and gets the token back through its callback (https://oauth.pstmn.io/v1/callback). The 'postman' client (public, PKCE) is registered by sql/script.sql. Access tokens last 10 minutes; Postman can refresh them with the refresh token it receives (30 days, rotated on every use): enable 'Auto-refresh token' in Postman's token settings, or use the 'Refresh token' request.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -27,7 +27,8 @@
     { "key": "clientId", "value": "postman" },
     { "key": "userId", "value": "" },
     { "key": "applicationCode", "value": "gatekeeper" },
-    { "key": "appClientId", "value": "postman" }
+    { "key": "appClientId", "value": "postman" },
+    { "key": "refreshToken", "value": "" }
   ],
   "item": [
     {
@@ -70,6 +71,48 @@
               "path": ["userinfo"]
             },
             "description": "The logged-in user: sub (user id), plus email and name for the email and profile scopes. Uses the collection's access token."
+          }
+        },
+        {
+          "name": "Refresh token",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "refresh_token" },
+                { "key": "refresh_token", "value": "{{refreshToken}}" },
+                { "key": "client_id", "value": "{{clientId}}" }
+              ]
+            },
+            "url": {
+              "raw": "{{issuerUrl}}/oauth2/token",
+              "host": ["{{issuerUrl}}"],
+              "path": ["oauth2", "token"]
+            },
+            "description": "New tokens with only the client_id (public client). Set refreshToken from the last token response; the answer has a new refresh_token and the old one stops working (invalid_grant). Fails with invalid_grant when the user lost access, was deactivated, has a pending password reset, or the refresh token expired (30 days after its last use)."
+          }
+        },
+        {
+          "name": "Revoke refresh token",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "token", "value": "{{refreshToken}}" },
+                { "key": "token_type_hint", "value": "refresh_token" },
+                { "key": "client_id", "value": "{{clientId}}" }
+              ]
+            },
+            "url": {
+              "raw": "{{issuerUrl}}/oauth2/revoke",
+              "host": ["{{issuerUrl}}"],
+              "path": ["oauth2", "revoke"]
+            },
+            "description": "What an app does at logout, before /connect/logout: the refresh token (and its access token) stop working. Always 200, also for an unknown token."
           }
         }
       ]

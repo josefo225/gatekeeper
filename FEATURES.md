@@ -79,7 +79,7 @@ also holds everything required before exposing it (security and the deployment g
       mean returning it) and it doesn't expire (it only works until the forced change). The
       change page asks for the temporary password again (an old session can't set a new
       password without it), and no tokens are issued while the change is pending.
-- [ ] **Refresh tokens for public clients:** browser and Capacitor clients (public, PKCE) get
+- [x] **Refresh tokens for public clients:** browser and Capacitor clients (public, PKCE) get
       refresh tokens, rotated on every use, and can refresh and revoke them. Spring
       Authorization Server refuses this by default (its refresh token generator skips public
       clients, and its token endpoint only accepts public clients for the PKCE code exchange):
@@ -88,7 +88,8 @@ also holds everything required before exposing it (security and the deployment g
       format. Chosen over a backend-for-frontend, which would complicate every app, and over
       a longer access token lifetime (it would delay revocations and keep a stolen token
       valid longer). Needed by the first app's website, not only by Capacitor apps.
-      To decide: the refresh token TTL (sliding, e.g. 30 days).
+      Decided: 30 days, sliding (every refresh issues a new token valid 30 days from then);
+      reuse detection left for Phase 2 ("Refresh token reuse detection").
 - [ ] **Login protection:** login attempts limited per IP by the reverse proxy (a deployment
       step; no lockout in gatekeeper: locking an email would let anyone lock the admin out),
       failed logins counted (Prometheus counter in `AuthenticationEventLogger`; they are
@@ -119,7 +120,9 @@ also holds everything required before exposing it (security and the deployment g
         by gatekeeper and never in the repository, **backed up** (losing it invalidates every
         token); set `gatekeeper.jwt.public-key` / `gatekeeper.jwt.private-key` (`file:...`).
       - CORS: `gatekeeper.cors.allowed-origins` = the apps' browser origins.
-      - Optional: `gatekeeper.token.access-ttl` (default 10 minutes).
+      - Optional: `gatekeeper.token.access-ttl` (default 10 minutes),
+        `gatekeeper.token.refresh-ttl` (default 30 days, sliding). Both are copied to each
+        client when it is registered: changing them later doesn't change existing clients.
       - First admin: created by the script; its generated password goes to the owner's
         password manager and must be changed at the first login (`password_change_required`
         is `true` in the script): log in once right after deploying and choose the admin's
@@ -170,6 +173,11 @@ Not needed for the goal; done after gatekeeper is live, in any order the owner c
 - [ ] **Cleanup of expired authorizations:** Spring Authorization Server never deletes rows
       from `oauth2_authorization`; delete the ones whose tokens and codes have all expired, on
       a schedule.
+- [ ] **Refresh token reuse detection:** when a refresh token that was already rotated is
+      used again (a sign that it was stolen), revoke the whole authorization, since gatekeeper
+      can't tell whether the attacker or the app presented it (OAuth security BCP). Spring only
+      refuses the old token, so whoever refreshed first keeps working. Needs gatekeeper's own
+      table of previous refresh token hashes (Spring's tables get no new columns).
 - [ ] **Signing key rotation:** publish a new key next to the old one in `/oauth2/jwks`, sign
       with the new one, remove the old one once every token it signed has expired.
 
