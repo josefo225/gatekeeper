@@ -99,57 +99,19 @@ also holds everything required before exposing it (security and the deployment g
       exposing gatekeeper publicly.
       Done: inactive users are treated as unknown at login (Spring's dummy bcrypt runs for
       them too); counter `gatekeeper.login.attempts` (`result` = `success` / `failure`); the
-      per-IP limit is in the deployment checklist.
-- [ ] **Integration guide and first app:** complete `INTEGRATION.md` (register an app and its
-      clients, login flow for React and Capacitor, token claims, how a Spring resource server
+      per-IP limit is in the README's *Deploy* section.
+- [x] **Integration guide and first app:** complete `INTEGRATION.md` (register an app and its
+      clients, login flow for web apps (React), token claims, how a Spring resource server
       validates `iss`/`aud` and reads `sub` and `roles`, error codes). Register `mybudget` and
-      its clients. (The mybudget side — resource server, `CurrentUser` from `sub` — is a
+      its web client (the mobile app is the Phase 2 "Mobile app (Capacitor)"). (The mybudget side — resource server, `CurrentUser` from `sub` — is a
       mybudget feature.)
-- [ ] **README and deployment guide:** a `README.md` with what the project is, how to
+- [x] **README and deployment guide:** a `README.md` with what the project is, how to
       run it locally, and **every step and setting needed to deploy it**, so no property or
-      configuration is forgotten. Every feature that adds something a deployment needs adds
-      it to this checklist. So far:
-      - Runtime: Java 25; build with `./gradlew bootJar`.
-      - Database: own PostgreSQL database `gatekeeper`; run `sql/script.sql` once on the
-        empty database (creates the schema, the `unaccent` extension, initial data); later
-        schema changes are the one-off SQL commands listed in each PR. `DB_URL` **must**
-        end in `?currentSchema=gatekeeper`; `DB_USERNAME`, `DB_PASSWORD`.
-      - Issuer: `spring.security.oauth2.authorizationserver.issuer` = the exact public HTTPS
-        URL. Behind a reverse proxy, check that redirects keep `https`
-        (`server.forward-headers-strategy`).
-      - Signing key: create the two PEM files with OpenSSL
-        (`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out private.pem`,
-        `openssl pkey -in private.pem -pubout -out public.pem`), private key readable only
-        by gatekeeper and never in the repository, **backed up** (losing it invalidates every
-        token); set `gatekeeper.jwt.public-key` / `gatekeeper.jwt.private-key` (`file:...`).
-      - CORS: `gatekeeper.cors.allowed-origins` = the apps' browser origins.
-      - Optional: `gatekeeper.token.access-ttl` (default 10 minutes),
-        `gatekeeper.token.refresh-ttl` (default 30 days, sliding). Both are copied to each
-        client when it is registered: changing them later doesn't change existing clients.
-      - First admin: created by the script; its generated password goes to the owner's
-        password manager and must be changed at the first login (`password_change_required`
-        is `true` in the script): log in once right after deploying and choose the admin's
-        real password, also kept in the password manager.
-      - Clients: the script registers the public `postman` client (callback
-        `https://oauth.pstmn.io/v1/callback`) to reach the admin API; register the apps' clients
-        through the API, then delete `postman` once the Admin UI replaces it (or keep it for
-        the admin's own use). Add each web client's origin to `gatekeeper.cors.allowed-origins`.
-      - Reverse proxy: limit `POST /login` and `POST /signup` per client IP ("Login
-        protection"; gatekeeper has no lockout), e.g. about 10 a minute with a small burst,
-        answering 429; only `POST`, so the pages themselves still load. With nginx, for example
-        (an empty key is not limited):
-        `map $request_method $login_key { POST $binary_remote_addr; default ""; }`,
-        `limit_req_zone $login_key zone=login:10m rate=10r/m;`, `limit_req_status 429;` and,
-        in `location = /login` and `location = /signup`, `limit_req zone=login burst=5 nodelay;`.
-        gatekeeper must see the real client IP in its logs (`server.forward-headers-strategy`,
-        above).
-      - Monitoring: alert on a rise of `gatekeeper_login_attempts_total{result="failure"}`
-        (someone guessing passwords).
-      - Management port `8091` never public; never activate the `local` profile.
-      - JSON logs: `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`.
-      - Don't expose gatekeeper publicly before every Phase 1 feature is done.
-      To decide: how settings are provided (an external `application.properties`, Spring's
-      environment variables, …), together with the deployment target.
+      configuration is forgotten. The deployment checklist collected by the earlier features
+      now lives in the README's *Deploy* section; later features add to it there.
+      Decided: settings are environment variables (one table in the README), whatever the
+      deployment target; required settings have no defaults outside the `local` profile, so
+      a forgotten one fails at startup.
 - [ ] **Admin UI:** a small web app in its own repository (a client of the `gatekeeper`
         application, logging in through gatekeeper's login page) for the admin API: users,
         grants and roles, password resets, applications and clients. Until then the admin
@@ -168,6 +130,14 @@ Not needed for the goal; done after gatekeeper is live, in any order the owner c
 - [ ] **Password reset by email:** "forgot password" by email with a single-use, short-lived
       link (self-service; in Phase 1 an admin resets the password). Needs an email sender
       (to decide: SMTP provider).
+- [ ] **Mobile app (Capacitor):** the first frontend is web; the mobile app is discussed once
+      Phase 1 is done. Register `mybudget-mobile` with a private-scheme redirect (reverse
+      domain, e.g. `com.example.mybudget:/callback`, fixed once the app is published), add the
+      WebView origins to `gatekeeper.cors.allowed-origins` (`capacitor://localhost`,
+      `https://localhost`), and document in `INTEGRATION.md` the login in the system browser,
+      catching the redirect (`appUrlOpen`, Android intent filter, iOS URL scheme), storing the
+      refresh token in secure storage, and local development on a device (the issuer URL
+      must be reachable as is, e.g. `adb reverse tcp:8081 tcp:8081`).
 - [ ] **Email verification:** a new user confirms their email before an admin can grant access.
 - [ ] **Audit log:** who granted, revoked, deactivated, when (admin actions), stored and
       queryable.
