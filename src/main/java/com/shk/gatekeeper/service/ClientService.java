@@ -43,7 +43,8 @@ import com.shk.gatekeeper.repository.ApplicationRepository;
  * The admin API's OAuth2 clients. They live in Spring Authorization Server's own table
  * ({@link RegisteredClientRepository}), linked to their application in {@code application_client}.
  * Every client is public (no secret) with PKCE required and no consent screen (first-party apps);
- * its access token lifetime is {@code gatekeeper.token.access-ttl} when it is registered.
+ * it gets refresh tokens, rotated on every use. Its token lifetimes are
+ * {@code gatekeeper.token.access-ttl} and {@code gatekeeper.token.refresh-ttl} when it is registered.
  * <p>
  * Spring's table has no version and no "active" column (never added): the last change wins, and
  * deleting is final. Deleting also removes the client's stored authorizations, which Spring
@@ -67,17 +68,20 @@ public class ClientService {
 	private final JdbcOperations jdbcOperations;
 	private final CurrentUser currentUser;
 	private final Duration accessTokenTtl;
+	private final Duration refreshTokenTtl;
 
 	public ClientService(RegisteredClientRepository registeredClientRepository,
 			ApplicationRepository applicationRepository, ApplicationMapper applicationMapper,
 			JdbcOperations jdbcOperations, CurrentUser currentUser,
-			@Value("${gatekeeper.token.access-ttl}") Duration accessTokenTtl) {
+			@Value("${gatekeeper.token.access-ttl}") Duration accessTokenTtl,
+			@Value("${gatekeeper.token.refresh-ttl}") Duration refreshTokenTtl) {
 		this.registeredClientRepository = registeredClientRepository;
 		this.applicationRepository = applicationRepository;
 		this.applicationMapper = applicationMapper;
 		this.jdbcOperations = jdbcOperations;
 		this.currentUser = currentUser;
 		this.accessTokenTtl = accessTokenTtl;
+		this.refreshTokenTtl = refreshTokenTtl;
 	}
 
 	/** An application's clients, sorted by client id (an application has only a few). */
@@ -116,6 +120,7 @@ public class ClientService {
 				.clientName(request.name())
 				.clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
 				.authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+				.authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
 				.redirectUris(uris -> uris.addAll(redirectUris))
 				.postLogoutRedirectUris(uris -> uris.addAll(postLogoutRedirectUris))
 				.scopes(set -> set.addAll(scopes))
@@ -125,6 +130,9 @@ public class ClientService {
 						.build())
 				.tokenSettings(TokenSettings.builder()
 						.accessTokenTimeToLive(accessTokenTtl)
+						// Rotated on every use: a used refresh token can't be used again.
+						.reuseRefreshTokens(false)
+						.refreshTokenTimeToLive(refreshTokenTtl)
 						.build())
 				.build();
 		registeredClientRepository.save(client);

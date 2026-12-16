@@ -5,16 +5,23 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.security.Principal;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.HashSet;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import java.util.UUID;
 import java.util.Optional;
@@ -35,6 +42,14 @@ import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.oidc.OidcScopes;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.oauth2.core.OAuth2AccessToken;
+import org.springframework.security.oauth2.core.OAuth2RefreshToken;
+import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
+import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
+import org.mockito.ArgumentCaptor;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsentService;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
@@ -52,6 +67,7 @@ import com.shk.gatekeeper.mapper.UserMapper;
 import com.shk.gatekeeper.repository.UserRepository;
 import com.shk.gatekeeper.service.AccessService;
 import com.shk.gatekeeper.service.AccessService.ClientAccess;
+import com.shk.gatekeeper.service.TokenClaimsCustomizer;
 import com.shk.gatekeeper.service.UserService;
 
 /**
@@ -88,13 +104,15 @@ class AuthorizationServerConfigTest {
 				.clientName("Postman")
 				.clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
 				.authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+				.authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
 				.redirectUri("https://oauth.pstmn.io/v1/callback")
 				.postLogoutRedirectUri("https://oauth.pstmn.io/v1/callback")
 				.scope(OidcScopes.OPENID)
 				.scope(OidcScopes.PROFILE)
 				.scope(OidcScopes.EMAIL)
 				.clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(false).build())
-				.tokenSettings(TokenSettings.builder().accessTokenTimeToLive(Duration.ofMinutes(10)).build())
+				.tokenSettings(TokenSettings.builder().accessTokenTimeToLive(Duration.ofMinutes(10))
+						.reuseRefreshTokens(false).refreshTokenTimeToLive(Duration.ofDays(30)).build())
 				.build();
 	}
 
@@ -118,6 +136,104 @@ class AuthorizationServerConfigTest {
 
 	@MockitoBean
 	private AccessService accessService;
+
+	/** Its claims are tested on their own (TokenClaimsCustomizerTest). */
+	@MockitoBean
+	private TokenClaimsCustomizer tokenClaimsCustomizer;
+
+	// --- Refresh and revocation by public clients ---
+
+	@Test
+	void aPublicClientRefreshesWithOnlyItsClientIdAndTheRefreshTokenIsRotated() throws Exception {
+		RegisteredClient postman = postmanClient();
+		when(registeredClientRepository.findByClientId("postman")).thenReturn(postman);
+		when(authorizationService.findByToken("old-refresh-token", OAuth2TokenType.REFRESH_TOKEN))
+				.thenReturn(authorization(postman));
+
+		MvcResult result = mockMvc.perform(post("/oauth2/token").param("grant_type", "refresh_token")
+				.param("refresh_token", "old-refresh-token").param("client_id", "postman"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.access_token").exists())
+				.andExpect(jsonPath("$.refresh_token").exists())
+				.andReturn();
+
+		assertThat(result.getResponse().getContentAsString()).doesNotContain("old-refresh-token");
+		ArgumentCaptor<OAuth2Authorization> saved = ArgumentCaptor.forClass(OAuth2Authorization.class);
+		verify(authorizationService).save(saved.capture());
+		OAuth2RefreshToken rotated = saved.getValue().getRefreshToken().getToken();
+		assertThat(rotated.getTokenValue()).isNotEqualTo("old-refresh-token");
+		assertThat(Duration.between(rotated.getIssuedAt(), rotated.getExpiresAt())).isEqualTo(Duration.ofDays(30));
+	}
+
+	@Test
+	void aRefreshByAnUnknownClientIsInvalidClient() throws Exception {
+		mockMvc.perform(post("/oauth2/token").param("grant_type", "refresh_token")
+				.param("refresh_token", "old-refresh-token").param("client_id", "nobody"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.error").value("invalid_client"));
+		verify(authorizationService, never()).findByToken(any(), any());
+	}
+
+	@Test
+	void aPublicClientCantPretendToHaveASecret() throws Exception {
+		when(registeredClientRepository.findByClientId("postman")).thenReturn(postmanClient());
+
+		mockMvc.perform(post("/oauth2/token").param("grant_type", "refresh_token")
+				.param("refresh_token", "old-refresh-token").param("client_id", "postman")
+				.param("client_secret", "guess"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.error").value("invalid_client"));
+	}
+
+	@Test
+	void theCodeExchangeStillNeedsThePkceVerifier() throws Exception {
+		when(registeredClientRepository.findByClientId("postman")).thenReturn(postmanClient());
+
+		mockMvc.perform(post("/oauth2/token").param("grant_type", "authorization_code").param("code", "a-code")
+				.param("redirect_uri", "https://oauth.pstmn.io/v1/callback").param("client_id", "postman"))
+				.andExpect(status().isUnauthorized());
+		verify(authorizationService, never()).findByToken(any(), any());
+	}
+
+	@Test
+	void aPublicClientRevokesItsRefreshTokenWithOnlyItsClientId() throws Exception {
+		RegisteredClient postman = postmanClient();
+		when(registeredClientRepository.findByClientId("postman")).thenReturn(postman);
+		when(authorizationService.findByToken(eq("old-refresh-token"), isNull())).thenReturn(authorization(postman));
+
+		mockMvc.perform(post("/oauth2/revoke").param("token", "old-refresh-token").param("client_id", "postman"))
+				.andExpect(status().isOk());
+
+		ArgumentCaptor<OAuth2Authorization> saved = ArgumentCaptor.forClass(OAuth2Authorization.class);
+		verify(authorizationService).save(saved.capture());
+		assertThat(saved.getValue().getRefreshToken().isInvalidated()).isTrue();
+		assertThat(saved.getValue().getAccessToken().isInvalidated()).isTrue();
+	}
+
+	@Test
+	void introspectionIsNotOpenToPublicClients() throws Exception {
+		when(registeredClientRepository.findByClientId("postman")).thenReturn(postmanClient());
+
+		mockMvc.perform(post("/oauth2/introspect").param("token", "old-refresh-token").param("client_id", "postman"))
+				.andExpect(status().isUnauthorized());
+		verify(authorizationService, never()).findByToken(any(), any());
+	}
+
+	/** A stored login of the postman client, with an access token and a refresh token. */
+	private static OAuth2Authorization authorization(RegisteredClient client) {
+		Instant now = Instant.now();
+		UsernamePasswordAuthenticationToken user = UsernamePasswordAuthenticationToken.authenticated(
+				USER_ID.toString(), null, AuthorityUtils.NO_AUTHORITIES);
+		return OAuth2Authorization.withRegisteredClient(client)
+				.principalName(USER_ID.toString())
+				.authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+				.authorizedScopes(new HashSet<>(List.of("profile")))
+				.attribute(Principal.class.getName(), user)
+				.token(new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "old-access-token", now,
+						now.plus(Duration.ofMinutes(10))))
+				.refreshToken(new OAuth2RefreshToken("old-refresh-token", now, now.plus(Duration.ofDays(30))))
+				.build();
+	}
 
 	@Test
 	void discoveryPublishesTheIssuerAndTheEndpoints() throws Exception {

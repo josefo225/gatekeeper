@@ -18,6 +18,13 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.client.JdbcRegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
+import org.springframework.security.oauth2.core.OAuth2Token;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.authorization.token.DelegatingOAuth2TokenGenerator;
+import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
+import org.springframework.security.oauth2.server.authorization.token.JwtGenerator;
+import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
+import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.oauth2.server.authorization.web.OAuth2AuthorizationEndpointFilter;
@@ -26,6 +33,8 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import com.nimbusds.jose.jwk.source.JWKSource;
+import com.nimbusds.jose.proc.SecurityContext;
 import com.shk.gatekeeper.service.AccessService;
 import com.shk.gatekeeper.service.UserService;
 
@@ -52,6 +61,10 @@ public class AuthorizationServerConfig {
 				.oauth2AuthorizationServer(authorizationServer -> {
 					http.securityMatcher(authorizationServer.getEndpointsMatcher());
 					authorizationServer.oidc(Customizer.withDefaults());
+					// Public clients (no secret) refresh and revoke with only their client_id.
+					authorizationServer.clientAuthentication(clientAuthentication -> clientAuthentication
+							.authenticationConverter(new PublicClientAuthenticationConverter())
+							.authenticationProvider(new PublicClientAuthenticationProvider(registeredClientRepository)));
 				})
 				.authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
 				// userinfo is called with the access token.
@@ -66,6 +79,20 @@ public class AuthorizationServerConfig {
 				.exceptionHandling(exceptions -> exceptions.defaultAuthenticationEntryPointFor(
 						new LoginUrlAuthenticationEntryPoint("/login"), htmlRequests()));
 		return http.build();
+	}
+
+	/**
+	 * Replaces Spring's default token generator, whose refresh token generator refuses public
+	 * clients: Spring's {@link JwtGenerator} (access and ID tokens, with gatekeeper's claims) and
+	 * {@link PublicClientRefreshTokenGenerator}. Spring's default also adds {@code cnf} claims for
+	 * DPoP and mTLS-bound tokens, which gatekeeper doesn't use.
+	 */
+	@Bean
+	OAuth2TokenGenerator<OAuth2Token> tokenGenerator(JWKSource<SecurityContext> jwkSource,
+			OAuth2TokenCustomizer<JwtEncodingContext> tokenClaimsCustomizer) {
+		JwtGenerator jwtGenerator = new JwtGenerator(new NimbusJwtEncoder(jwkSource));
+		jwtGenerator.setJwtCustomizer(tokenClaimsCustomizer);
+		return new DelegatingOAuth2TokenGenerator(jwtGenerator, new PublicClientRefreshTokenGenerator());
 	}
 
 	@Bean

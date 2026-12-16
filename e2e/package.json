@@ -8,7 +8,8 @@
     "pages": "node pages.mjs",
     "flow": "node flow.mjs",
     "passwords": "node passwords.mjs",
-    "all": "node block-check.mjs && node pages.mjs && node flow.mjs && node passwords.mjs"
+    "refresh": "node refresh.mjs",
+    "all": "node block-check.mjs && node pages.mjs && node flow.mjs && node passwords.mjs && node refresh.mjs"
   },
   "dependencies": {
     "playwright": "1.66.0"

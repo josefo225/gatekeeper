@@ -79,13 +79,25 @@ OIDC/OAuth library (e.g. `oidc-client-ts` for React; for Capacitor, a library th
   back to the app's redirect URI with a `code` and the `state`. The app exchanges the code
   at `/oauth2/token` with its `code_verifier`. A code works **once** and for a few minutes;
   using it twice also **revokes the tokens issued from it**.
-- **Access token lifetime:** 10 minutes. **Refresh tokens for browser and Capacitor apps are
-  not available yet** (a later gatekeeper feature, done before the first app connects);
-  until then, when the token expires, start the flow again — gatekeeper's session makes it
-  return without asking for the password.
-- **Logout:** send the browser to `end_session_endpoint` (`/connect/logout`) with
-  `id_token_hint` (the ID token) and a registered `post_logout_redirect_uri`. It ends the
-  gatekeeper session (the user must log in again in every app) and returns to the app.
+- **Access token lifetime:** 10 minutes. Refresh it before it expires (OIDC libraries do it
+  for you, e.g. `automaticSilentRenew` with refresh tokens in `oidc-client-ts`).
+- **Refresh tokens:** the code exchange also returns a `refresh_token` (web and Capacitor
+  apps alike; no secret needed). To refresh:
+  `POST /oauth2/token` with `grant_type=refresh_token`, `refresh_token` and `client_id`
+  (form encoded, from the app's origin). The answer has a new access token, a new ID token
+  (with `openid`) and a **new refresh token**: store it and drop the old one, which no
+  longer works (`invalid_grant`). A refresh token lasts **30 days from its last use**, so an
+  app used at least once a month keeps its login. Every refresh checks the user's access
+  again: if they were deactivated, lost access, have a pending password reset or the
+  refresh token expired, it fails with `invalid_grant` — start the login flow again. Keep
+  the refresh token out of reach of other code (e.g. in memory or the platform's secure
+  storage on Capacitor; avoid `localStorage` if you can).
+- **Logout:** first **revoke the refresh token** (`POST /oauth2/revoke` with `token`,
+  `token_type_hint=refresh_token` and `client_id`; it also ends the access token), then send
+  the browser to `end_session_endpoint` (`/connect/logout`) with `id_token_hint` (the ID
+  token) and a registered `post_logout_redirect_uri`. That ends the gatekeeper session (the
+  user must log in again in every app) and returns to the app. Ending the session alone does
+  **not** invalidate refresh tokens: an app that skips the revocation stays logged in.
 - **CORS:** the token exchange happens from the app's origin. gatekeeper only accepts origins
   in its `gatekeeper.cors.allowed-origins` setting (locally `http://localhost:5173`): ask for
   each app's origins to be added.

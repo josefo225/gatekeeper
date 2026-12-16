@@ -108,7 +108,7 @@ try {
 	const t1 = await token(first.code, first.verifier);
 	check('token exchange 200', t1.status === 200, JSON.stringify(t1.body.error ?? ''));
 	check('Bearer access token, expires in 10 minutes', t1.body.token_type === 'Bearer' && Math.abs(t1.body.expires_in - 600) <= 1, `expires_in=${t1.body.expires_in}`);
-	check('no refresh token for a public client (feature "Refresh tokens for public clients")', t1.body.refresh_token === undefined);
+	check('a refresh token for the public client (refresh.mjs checks it)', typeof t1.body.refresh_token === 'string');
 	check('access token signature valid against JWKS', signatureValid(t1.body.access_token));
 	check('ID token signature valid against JWKS', signatureValid(t1.body.id_token));
 	const access = decode(t1.body.access_token);
