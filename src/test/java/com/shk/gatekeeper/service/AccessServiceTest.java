@@ -95,6 +95,17 @@ class AccessServiceTest {
 	}
 
 	@Test
+	void aUserWhoMustChangeTheirPasswordHasNoAccessEvenWithAGrant() {
+		when(applicationRepository.findByRegisteredClientId(CLIENT)).thenReturn(Optional.of(mybudget()));
+		User user = user(true);
+		user.setPasswordChangeRequired(true);
+		when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+
+		assertThat(service.findAccess(USER_ID, CLIENT)).isEmpty();
+		verifyNoInteractions(userAccessRepository);
+	}
+
+	@Test
 	void anInactiveUserHasNoAccessEvenWithAGrant() {
 		when(applicationRepository.findByRegisteredClientId(CLIENT)).thenReturn(Optional.of(mybudget()));
 		when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user(false)));

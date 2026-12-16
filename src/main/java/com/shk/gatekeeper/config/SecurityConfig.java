@@ -22,10 +22,12 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
+import com.shk.gatekeeper.service.UserService;
 
 /**
  * Who can open what, and how users log in.
@@ -84,7 +86,7 @@ public class SecurityConfig {
 	/** Everything that is neither an OAuth2 endpoint nor the API: pages and form login. */
 	@Bean
 	@Order(3)
-	SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+	SecurityFilterChain securityFilterChain(HttpSecurity http, UserService userService) throws Exception {
 		http
 				.authorizeHttpRequests(auth -> auth
 						// The actuator runs on its own private port (8091), never exposed publicly.
@@ -96,7 +98,9 @@ public class SecurityConfig {
 						.anyRequest().authenticated())
 				.formLogin(form -> form
 						.loginPage("/login")
-						.usernameParameter("email"));
+						.usernameParameter("email"))
+				// A temporary password (after an admin's reset) must be changed before anything else.
+				.addFilterAfter(new PasswordChangeFilter(userService), AuthorizationFilter.class);
 		return http.build();
 	}
 

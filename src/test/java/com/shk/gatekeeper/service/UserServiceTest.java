@@ -29,6 +29,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.shk.gatekeeper.config.CurrentUser;
+import com.shk.gatekeeper.dto.request.PasswordResetRequest;
 import com.shk.gatekeeper.dto.request.SignupRequest;
 import com.shk.gatekeeper.dto.request.UserActiveRequest;
 import com.shk.gatekeeper.dto.response.UserResponse;
@@ -58,7 +59,7 @@ class UserServiceTest {
 
 	private final UUID adminId = UUID.randomUUID();
 	private final UUID userId = UUID.randomUUID();
-	private final UserResponse response = new UserResponse(null, null, null, true, 0, null, null, null, List.of());
+	private final UserResponse response = new UserResponse(null, null, null, true, false, 0, null, null, null, List.of());
 
 	@BeforeEach
 	void actingAdmin() {
@@ -160,6 +161,95 @@ class UserServiceTest {
 		user.setId(userId);
 		user.setActive(active);
 		user.setVersion(version);
+		return user;
+	}
+
+	// --- Passwords ---
+
+	@Test
+	void passwordChangeRequiredComesFromTheRepository() {
+		when(userRepository.existsByIdAndPasswordChangeRequiredTrue(userId)).thenReturn(true);
+
+		assertThat(userService.isPasswordChangeRequired(userId)).isTrue();
+	}
+
+	@Test
+	void changePasswordSetsTheNewHashAndClearsTheFlag() {
+		User user = flagged();
+		when(passwordEncoder.matches("temporary password", "{bcrypt}temporary")).thenReturn(true);
+		when(passwordEncoder.matches("my own new password", "{bcrypt}temporary")).thenReturn(false);
+		when(passwordEncoder.encode("my own new password")).thenReturn("{bcrypt}new");
+
+		userService.changePassword(userId, "temporary password", "my own new password");
+
+		assertThat(user.getPasswordHash()).isEqualTo("{bcrypt}new");
+		assertThat(user.isPasswordChangeRequired()).isFalse();
+		verify(userRepository).saveAndFlush(user);
+	}
+
+	@Test
+	void changePasswordWithAWrongCurrentPasswordSavesNothing() {
+		User user = flagged();
+		when(passwordEncoder.matches("wrong password!", "{bcrypt}temporary")).thenReturn(false);
+
+		assertThatThrownBy(() -> userService.changePassword(userId, "wrong password!", "my own new password"))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasFieldOrPropertyWithValue("code", "password.currentIncorrect");
+		assertThat(user.isPasswordChangeRequired()).isTrue();
+		verify(userRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void changePasswordToTheSamePasswordSavesNothing() {
+		flagged();
+		when(passwordEncoder.matches("temporary password", "{bcrypt}temporary")).thenReturn(true);
+
+		assertThatThrownBy(() -> userService.changePassword(userId, "temporary password", "temporary password"))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasFieldOrPropertyWithValue("code", "password.unchanged");
+		verify(userRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void resetPasswordSetsTheTemporaryHashAndTheFlag() {
+		User user = account(true, 2);
+		user.setPasswordHash("{bcrypt}old");
+		when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+		when(passwordEncoder.encode("temporary password")).thenReturn("{bcrypt}temporary");
+		when(userMapper.toResponse(user)).thenReturn(response);
+
+		assertThat(userService.resetPassword(userId, new PasswordResetRequest("temporary password", 2L))).isSameAs(response);
+
+		assertThat(user.getPasswordHash()).isEqualTo("{bcrypt}temporary");
+		assertThat(user.isPasswordChangeRequired()).isTrue();
+		verify(userRepository).saveAndFlush(user);
+	}
+
+	@Test
+	void resetPasswordWithAStaleVersionIs409AndSavesNothing() {
+		User user = account(true, 2);
+		when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+		assertThatThrownBy(() -> userService.resetPassword(userId, new PasswordResetRequest("temporary password", 1L)))
+				.isInstanceOf(ObjectOptimisticLockingFailureException.class);
+		assertThat(user.isPasswordChangeRequired()).isFalse();
+		verify(passwordEncoder, never()).encode(any());
+		verify(userRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void resetPasswordOfAnUnknownUserIs404() {
+		when(userRepository.findById(userId)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> userService.resetPassword(userId, new PasswordResetRequest("temporary password", 0L)))
+				.isInstanceOf(ResourceNotFoundException.class);
+	}
+
+	private User flagged() {
+		User user = account(true, 1);
+		user.setPasswordHash("{bcrypt}temporary");
+		user.setPasswordChangeRequired(true);
+		when(userRepository.findById(userId)).thenReturn(Optional.of(user));
 		return user;
 	}
 

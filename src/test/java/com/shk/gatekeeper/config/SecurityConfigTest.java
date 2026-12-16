@@ -41,6 +41,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.shk.gatekeeper.controller.HomeController;
 import com.shk.gatekeeper.controller.LoginController;
+import com.shk.gatekeeper.controller.PasswordChangeController;
 import com.shk.gatekeeper.controller.SignupController;
 import com.shk.gatekeeper.entity.User;
 import com.shk.gatekeeper.mapper.UserMapper;
@@ -54,7 +55,8 @@ import com.shk.gatekeeper.service.UserService;
  * the decoder itself is tested in {@link ApiJwtDecoderTest}). There are no API endpoints yet:
  * a request that passes security gets 404.
  */
-@WebMvcTest(controllers = { LoginController.class, SignupController.class, HomeController.class })
+@WebMvcTest(controllers = { LoginController.class, SignupController.class, HomeController.class,
+		PasswordChangeController.class })
 @Import({ SecurityConfig.class, UserService.class, CurrentUser.class, AuthorizationServerConfigTest.TestKey.class })
 class SecurityConfigTest {
 
@@ -93,6 +95,52 @@ class SecurityConfigTest {
 		mockMvc.perform(get("/"))
 				.andExpect(status().isFound())
 				.andExpect(redirectedUrl("/login"));
+	}
+
+	@Test
+	void aUserWhoMustChangeTheirPasswordIsSentToTheChangePage() throws Exception {
+		when(userRepository.existsByIdAndPasswordChangeRequiredTrue(USER_ID)).thenReturn(true);
+
+		mockMvc.perform(get("/").with(loggedIn())).andExpect(redirectedUrl("/change-password"));
+		String page = mockMvc.perform(get("/change-password").with(loggedIn()))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		assertThat(page).contains("Change your password").contains("name=\"_csrf\"");
+	}
+
+	@Test
+	void theChangePageNeedsALoginAndTheCsrfToken() throws Exception {
+		mockMvc.perform(get("/change-password")).andExpect(redirectedUrl("/login"));
+		mockMvc.perform(post("/change-password").with(loggedIn())
+				.param("currentPassword", PASSWORD).param("newPassword", "my own new password")
+				.param("confirmation", "my own new password"))
+				.andExpect(status().isForbidden());
+		verify(userRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void changingTheTemporaryPasswordLetsTheUserContinue() throws Exception {
+		User user = account(true);
+		user.setPasswordChangeRequired(true);
+		when(userRepository.existsByIdAndPasswordChangeRequiredTrue(USER_ID)).thenReturn(true);
+		when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+
+		String page = mockMvc.perform(post("/change-password").with(csrf()).with(loggedIn())
+				.param("currentPassword", PASSWORD).param("newPassword", "my own new password")
+				.param("confirmation", "something else entirely"))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		// Errors are shown; passwords are never sent back to the page.
+		assertThat(page).contains("The passwords don&#39;t match.").doesNotContain(PASSWORD)
+				.doesNotContain("my own new password");
+
+		mockMvc.perform(post("/change-password").with(csrf()).with(loggedIn())
+				.param("currentPassword", PASSWORD).param("newPassword", "my own new password")
+				.param("confirmation", "my own new password"))
+				.andExpect(redirectedUrl("/"));
+		assertThat(user.isPasswordChangeRequired()).isFalse();
+		assertThat(passwordEncoder.matches("my own new password", user.getPasswordHash())).isTrue();
+		verify(userRepository).saveAndFlush(user);
 	}
 
 	@Test

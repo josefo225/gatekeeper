@@ -28,6 +28,7 @@ class UserMapperTest {
 		assertThat(response.email()).isEqualTo("ana@example.com");
 		assertThat(response.name()).isEqualTo("Ana");
 		assertThat(response.active()).isTrue();
+		assertThat(response.passwordChangeRequired()).isTrue();
 		assertThat(response.version()).isEqualTo(4);
 		assertThat(response.access()).hasSize(1);
 		UserAccessResponse access = response.access().getFirst();
@@ -43,7 +44,7 @@ class UserMapperTest {
 
 		assertThat(UserResponse.class.getRecordComponents())
 				.extracting(component -> component.getName().toLowerCase())
-				.noneMatch(name -> name.contains("password") || name.contains("hash"));
+				.noneMatch(name -> name.contains("hash") || name.equals("password"));
 		assertThat(response.toString()).doesNotContain("{bcrypt}");
 	}
 
@@ -63,6 +64,7 @@ class UserMapperTest {
 		user.setEmail("ana@example.com");
 		user.setName("Ana");
 		user.setPasswordHash("{bcrypt}secret-hash");
+		user.setPasswordChangeRequired(true);
 		user.setVersion(4);
 		user.getAccess().add(grant());
 		return user;

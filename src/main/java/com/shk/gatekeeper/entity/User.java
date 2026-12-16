@@ -42,6 +42,9 @@ public class User {
 
 	private boolean active = true;
 
+	/** Set by an admin's password reset: a new password must be chosen at the next login. */
+	private boolean passwordChangeRequired;
+
 	@Version
 	private long version;
 
@@ -98,6 +101,14 @@ public class User {
 
 	public void setActive(boolean active) {
 		this.active = active;
+	}
+
+	public boolean isPasswordChangeRequired() {
+		return passwordChangeRequired;
+	}
+
+	public void setPasswordChangeRequired(boolean passwordChangeRequired) {
+		this.passwordChangeRequired = passwordChangeRequired;
 	}
 
 	public long getVersion() {

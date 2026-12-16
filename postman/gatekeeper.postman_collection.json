@@ -126,6 +126,20 @@
           }
         },
         {
+          "name": "Reset password",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"temporaryPassword\": \"<type a temporary password, 12-128 characters>\",\n  \"version\": 0\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}/password",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{userId}}", "password"]
+            },
+            "description": "Sets a temporary password you choose and give the user; they must change it at their next login and get no tokens until then. Never returned. Send the user's version (409 conflict.version otherwise). Don't save the request with a real password in it."
+          }
+        },
+        {
           "name": "Grant access",
           "request": {
             "method": "POST",

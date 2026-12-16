@@ -10,6 +10,7 @@ automated ones).
 | `block-check.mjs` | The browser can't reach any host but `localhost` (needs no gatekeeper). |
 | `pages.mjs` | Signup, login and logout pages: errors, kept values, no user enumeration, mobile layout. |
 | `flow.mjs` | Authorization code + PKCE with the local `postman` client: the "waiting for access" page without a grant, tokens and their claims after a grant, signatures against JWKS, `userinfo`, code reuse, wrong PKCE verifier, access revoked before the exchange, deactivated user, logout. |
+| `passwords.mjs` | An admin's password reset through the API (400, 409, password never returned), then the forced change during login: old password refused, temporary one leads to the change page, its errors, no code until changed, back to the app with tokens afterwards, the temporary password no longer works, a reset forcing the change in an already open session; mobile layout. |
 
 ## Running
 
@@ -20,7 +21,7 @@ Needs Node 22+, the Docker database (`docker compose up -d`) and gatekeeper runn
 cd e2e
 npm ci                          # once
 npx playwright install chromium # once: Playwright's own Chromium
-npm run all                     # or: npm run pages / npm run flow / npm run block-check
+npm run all                     # or: npm run pages / flow / passwords / block-check
 ```
 
 Each line prints `OK` or `FAIL`; the exit code is 1 if anything failed. Screenshots go to

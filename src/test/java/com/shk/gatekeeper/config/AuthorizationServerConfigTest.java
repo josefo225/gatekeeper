@@ -1,6 +1,9 @@
 package com.shk.gatekeeper.config;
 
 import static org.hamcrest.Matchers.hasItem;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -171,6 +174,17 @@ class AuthorizationServerConfigTest {
 		mockMvc.perform(get(AUTHORIZE + PKCE).with(user(USER_ID.toString())).accept(MediaType.TEXT_HTML))
 				.andExpect(status().isFound())
 				.andExpect(redirectedUrl("/access-pending"));
+	}
+
+	@Test
+	void aLoggedInUserWhoMustChangeTheirPasswordGoesToTheChangePageFirst() throws Exception {
+		when(registeredClientRepository.findByClientId("postman")).thenReturn(postmanClient());
+		when(userRepository.existsByIdAndPasswordChangeRequiredTrue(USER_ID)).thenReturn(true);
+
+		mockMvc.perform(get(AUTHORIZE + PKCE).with(user(USER_ID.toString())).accept(MediaType.TEXT_HTML))
+				.andExpect(status().isFound())
+				.andExpect(redirectedUrl("/change-password"));
+		verify(accessService, never()).findAccess(any(), any());
 	}
 
 	@Test

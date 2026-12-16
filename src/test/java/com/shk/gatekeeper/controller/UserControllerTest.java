@@ -34,6 +34,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import com.shk.gatekeeper.dto.request.PasswordResetRequest;
 import com.shk.gatekeeper.dto.request.UserAccessCreateRequest;
 import com.shk.gatekeeper.dto.request.UserAccessUpdateRequest;
 import com.shk.gatekeeper.dto.request.UserActiveRequest;
@@ -193,6 +194,28 @@ class UserControllerTest {
 	}
 
 	@Test
+	void resetPasswordReturnsTheUserWithoutThePassword() throws Exception {
+		when(userService.resetPassword(ID, new PasswordResetRequest("temporary password", 2L))).thenReturn(user());
+
+		mockMvc.perform(put("/api/v1/users/{id}/password", ID).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"temporaryPassword\": \"temporary password\", \"version\": 2}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(ID.toString()))
+				.andExpect(jsonPath("$.passwordChangeRequired").exists())
+				.andExpect(jsonPath("$.temporaryPassword").doesNotExist());
+	}
+
+	@Test
+	void resetPasswordWithAShortPasswordIs400() throws Exception {
+		mockMvc.perform(put("/api/v1/users/{id}/password", ID).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"temporaryPassword\": \"short\", \"version\": 2}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.temporaryPassword.code").value("Size"))
+				.andExpect(jsonPath("$.errors.temporaryPassword.args.min").value(12));
+		verify(userService, never()).resetPassword(any(), any());
+	}
+
+	@Test
 	void revokeIs204() throws Exception {
 		mockMvc.perform(delete("/api/v1/users/{id}/access/{code}", ID, "mybudget"))
 				.andExpect(status().isNoContent());
@@ -201,7 +224,7 @@ class UserControllerTest {
 	}
 
 	private static UserResponse user() {
-		return new UserResponse(ID, "ana@example.com", "Ana", true, 2, NOW, NOW, "system", List.of(access()));
+		return new UserResponse(ID, "ana@example.com", "Ana", true, false, 2, NOW, NOW, "system", List.of(access()));
 	}
 
 	private static UserAccessResponse access() {

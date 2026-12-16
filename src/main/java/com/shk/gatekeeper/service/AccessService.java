@@ -78,7 +78,8 @@ public class AccessService {
 
 	/**
 	 * The user's access to the application of a registered client (Spring's internal client id,
-	 * not the {@code client_id}); empty when the user is inactive, unknown or has no grant.
+	 * not the {@code client_id}); empty when the user is inactive, unknown, must change their
+	 * password first (after an admin's reset) or has no grant.
 	 *
 	 * @throws OAuth2AuthenticationException {@code invalid_client} if the client belongs to no
 	 *         application, or to a closed one: such a client can't get tokens
@@ -91,8 +92,10 @@ public class AccessService {
 			throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_CLIENT,
 					"The client's application is closed", null));
 		}
-		boolean active = userRepository.findById(userId).map(user -> user.isActive()).orElse(false);
-		if (!active) {
+		boolean allowed = userRepository.findById(userId)
+				.map(user -> user.isActive() && !user.isPasswordChangeRequired())
+				.orElse(false);
+		if (!allowed) {
 			return Optional.empty();
 		}
 		return userAccessRepository.findByUserIdAndApplicationId(userId, application.getId())

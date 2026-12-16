@@ -10,6 +10,7 @@ public record UserResponse(
 		String email,
 		String name,
 		boolean active,
+		boolean passwordChangeRequired,
 		long version,
 		Instant createdAt,
 		Instant updatedAt,

@@ -21,6 +21,9 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
 	/** Whether the email is taken; the caller passes it already in lower case. */
 	boolean existsByEmail(String email);
 
+	/** Whether the user must choose a new password before continuing (checked on login pages). */
+	boolean existsByIdAndPasswordChangeRequiredTrue(UUID id);
+
 	/**
 	 * Users matching every given filter (a {@code null} filter is ignored). {@code name} and
 	 * {@code email} match part of the value, ignoring case and accents; {@code hasAccess} is
