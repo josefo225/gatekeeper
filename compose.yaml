@@ -15,6 +15,27 @@ services:
       - postgres-data:/var/lib/postgresql
       # Runs only the first time, when the data volume is empty.
       - ./sql/script.sql:/docker-entrypoint-initdb.d/script.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gatekeeper -d gatekeeper"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # gatekeeper itself, for working on other projects (e.g. the admin UI) without a JDK or
+  # bootRun. Local development only: "local" profile (generated signing key, local CORS
+  # origins, Swagger, DEBUG logs). Stop it before ./gradlew bootRun (same ports).
+  gatekeeper:
+    build: .
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      DB_URL: jdbc:postgresql://postgres:5432/gatekeeper?currentSchema=gatekeeper
+    ports:
+      # Only reachable from this machine; the issuer stays http://localhost:8081.
+      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:8091:8091"
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   postgres-data:

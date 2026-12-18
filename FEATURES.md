@@ -125,6 +125,12 @@ also holds everything required before exposing it (security and the deployment g
 
 Not needed for the goal; done after gatekeeper is live, in any order the owner chooses.
 
+- [x] **Local Docker image:** a `Dockerfile` (Gradle build stage, JRE run stage, non-root
+      user) and a `gatekeeper` service in `compose.yaml` (profile `local`, database through
+      `DB_URL`, ports bound to `127.0.0.1`), so one `docker compose up` starts the database
+      and gatekeeper for work on other projects (the admin UI) without a JDK or `bootRun`.
+      Local only; the production image is part of the deployment. Done before the Admin UI
+      (the owner's choice) because the admin UI's development needs a running gatekeeper.
 - [ ] **Admin API — create and edit users:** for `ADMIN` on `gatekeeper`: create a user
       (email, name and a temporary password, with `password_change_required`; no access until
       granted) and edit a user's name and email (with version; email unique, stored lower

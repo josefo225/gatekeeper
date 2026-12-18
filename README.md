@@ -16,10 +16,23 @@ Java 25, Spring Boot 4, Gradle, PostgreSQL.
 
 **Needs:** Java 25, Docker; Node 22 for the browser checks in `e2e/`.
 
+**Working on gatekeeper** (the database in Docker, the app from Gradle):
+
 ```bash
-docker compose up -d   # PostgreSQL on 127.0.0.1:5433, created from sql/script.sql
-./gradlew bootRun      # gatekeeper with the "local" profile
+docker compose up -d postgres   # PostgreSQL on 127.0.0.1:5433, created from sql/script.sql
+./gradlew bootRun               # gatekeeper with the "local" profile
 ```
+
+**Working on another project** (e.g. the admin UI), with only Docker:
+
+```bash
+docker compose up -d --build    # PostgreSQL and gatekeeper (built from the Dockerfile)
+docker compose stop gatekeeper  # before ./gradlew bootRun: both use ports 8081 and 8091
+```
+
+`--build` rebuilds the image from the current code (needed after pulling backend changes).
+The container runs the same `local` profile as `bootRun`, on the same URLs below. The
+`Dockerfile` is for local development only, not a production image.
 
 | What | URL |
 |---|---|
