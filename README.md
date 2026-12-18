@@ -31,7 +31,8 @@ docker compose up -d   # PostgreSQL on 127.0.0.1:5433, created from sql/script.s
 
 The `local` profile (`application-local.properties`, set by `bootRun`) generates a signing key
 at each start (tokens don't survive a restart), points to the Docker database, allows the
-origin `http://localhost:5173` (mybudget's Vite dev server), enables Swagger UI and DEBUG logs
+origins `http://localhost:5173` (mybudget's Vite dev server) and `http://localhost:5174` (the
+admin UI's), enables Swagger UI and DEBUG logs
 (SQL without values). Never use it outside a developer's machine.
 
 **Initial data** (from `sql/script.sql`): the first admin `admin@gatekeeper.local`, whose

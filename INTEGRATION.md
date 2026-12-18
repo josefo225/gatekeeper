@@ -134,8 +134,9 @@ the flow by hand.
   user must log in again in every app) and returns to the app. Ending the session alone does
   **not** invalidate refresh tokens: an app that skips the revocation stays logged in.
 - **CORS:** the token exchange happens from the app's origin. gatekeeper only accepts origins
-  in its `gatekeeper.cors.allowed-origins` setting (locally `http://localhost:5173`): ask for
-  each app's origins to be added.
+  in its `gatekeeper.cors.allowed-origins` setting (locally `http://localhost:5173`, mybudget's
+  web app, and `http://localhost:5174`, gatekeeper's admin UI): ask for each app's origins to
+  be added.
 - Errors from these endpoints use the standard OAuth2 format (`{"error": "invalid_grant"}`),
   not the Problem Details of gatekeeper's API (see *OAuth2 errors in apps*).
 
