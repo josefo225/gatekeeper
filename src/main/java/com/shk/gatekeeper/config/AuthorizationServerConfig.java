@@ -113,17 +113,18 @@ public class AuthorizationServerConfig {
 	}
 
 	/**
-	 * Only the configured app origins ({@code gatekeeper.cors.allowed-origins}), and only on the
-	 * OAuth2 endpoints (the only chain with CORS on). No cookies cross origins: apps send the
-	 * code and tokens in the request itself.
+	 * Only the configured app origins ({@code gatekeeper.cors.allowed-origins}), for the OAuth2
+	 * endpoints (every web app) and gatekeeper's API (the admin UI), whose chains turn CORS on.
+	 * Spring Security may also apply this bean to the pages' chain on its own. No cookies cross
+	 * origins: apps send the code and tokens in the request itself.
 	 */
 	@Bean
 	CorsConfigurationSource corsConfigurationSource(
 			@Value("${gatekeeper.cors.allowed-origins:}") List<String> allowedOrigins) {
 		CorsConfiguration cors = new CorsConfiguration();
 		cors.setAllowedOrigins(allowedOrigins);
-		cors.setAllowedMethods(List.of("GET", "POST"));
-		cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+		cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
+		cors.setAllowedHeaders(List.of("Authorization", "Content-Type", RequestLoggingFilter.REQUEST_ID_HEADER));
 		cors.setAllowCredentials(false);
 		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
 		source.registerCorsConfiguration("/**", cors);

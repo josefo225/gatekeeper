@@ -116,6 +116,10 @@ also holds everything required before exposing it (security and the deployment g
       `http://localhost:5174` (`5173` is mybudget's); add it to the local
       `gatekeeper.cors.allowed-origins` so its browser token exchange is accepted. Production
       origins stay in `GATEKEEPER_CORS_ALLOWEDORIGINS` (README, *Deploy*).
+- [x] **Admin API CORS:** the admin UI calls the admin API from the browser, so the allowed
+      origins may use `GET`, `POST`, `PUT`, `PATCH` and `DELETE` with the `Authorization`,
+      `Content-Type` and `X-Request-Id` headers, and the API's security chain turns CORS on
+      explicitly.
 - [ ] **Admin UI:** a small web app in its own repository (a client of the `gatekeeper`
         application, logging in through gatekeeper's login page) for the admin API: users,
         grants and roles, password resets, applications and clients. Until then the admin

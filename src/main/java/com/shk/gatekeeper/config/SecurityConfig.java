@@ -7,6 +7,7 @@ import org.springframework.boot.security.autoconfigure.web.servlet.PathRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -59,6 +60,8 @@ public class SecurityConfig {
 		BearerTokenAccessDeniedHandler bearerAccessDenied = new BearerTokenAccessDeniedHandler();
 		http
 				.securityMatcher("/api/v1/**")
+				// The admin UI calls the API from its own origin (rules in AuthorizationServerConfig).
+				.cors(Customizer.withDefaults())
 				.authorizeHttpRequests(auth -> auth
 						// The signed-in user's own data: any valid token.
 						.requestMatchers("/api/v1/me", "/api/v1/me/**").authenticated()

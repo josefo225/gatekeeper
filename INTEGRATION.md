@@ -136,7 +136,7 @@ the flow by hand.
 - **CORS:** the token exchange happens from the app's origin. gatekeeper only accepts origins
   in its `gatekeeper.cors.allowed-origins` setting (locally `http://localhost:5173`, mybudget's
   web app, and `http://localhost:5174`, gatekeeper's admin UI): ask for each app's origins to
-  be added.
+  be added. The same origins may call gatekeeper's API (see *Calling gatekeeper's API*).
 - Errors from these endpoints use the standard OAuth2 format (`{"error": "invalid_grant"}`),
   not the Problem Details of gatekeeper's API (see *OAuth2 errors in apps*).
 
@@ -310,6 +310,11 @@ refused, even if the user is an admin. The login session cookie is not accepted:
 - `/api/v1/me/...` (the user's own data): any valid token.
 - Every other endpoint is administration: the token's `roles` must include `ADMIN`.
 - No CSRF token is needed (the token travels in a header, never automatically).
+- **From a browser (CORS):** only the origins in `gatekeeper.cors.allowed-origins`, with `GET`,
+  `POST`, `PUT`, `PATCH` and `DELETE` and the request headers `Authorization`, `Content-Type`
+  and `X-Request-Id`. Don't send credentials (cookies): the browser would block the response.
+  The `X-Request-Id` response header can't be read from another origin: use the error body's
+  `requestId`, or the id you sent.
 - **401** `auth.unauthenticated`: no token, or a malformed, expired, wrongly signed or other
   app's token (the response doesn't say which). Start the login again to get a new token.
   The `WWW-Authenticate: Bearer ...` header is also set, as the standard asks.

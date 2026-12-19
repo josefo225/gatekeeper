@@ -123,7 +123,7 @@ is missing or the two don't match.
 | Issuer: the exact public HTTPS URL of gatekeeper | `SPRING_SECURITY_OAUTH2_AUTHORIZATIONSERVER_ISSUER` | yes | `https://gatekeeper.example.com` |
 | Public key (X.509 PEM) | `GATEKEEPER_JWT_PUBLICKEY` | yes | `file:/etc/gatekeeper/public.pem` |
 | Private key (PKCS#8 PEM) | `GATEKEEPER_JWT_PRIVATEKEY` | yes | `file:/etc/gatekeeper/private.pem` |
-| Apps' browser origins (token exchange), comma separated | `GATEKEEPER_CORS_ALLOWEDORIGINS` | for web apps | `https://budget.example.com` |
+| Apps' browser origins (token exchange, and the admin UI's API calls), comma separated | `GATEKEEPER_CORS_ALLOWEDORIGINS` | for web apps | `https://budget.example.com` |
 | Real client address behind the reverse proxy | `SERVER_FORWARDHEADERSSTRATEGY` | behind a proxy | `native` |
 | JSON logs (ECS) | `LOGGING_STRUCTURED_FORMAT_CONSOLE` | recommended | `ecs` |
 | Access token lifetime | `GATEKEEPER_TOKEN_ACCESSTTL` | no (10 minutes) | `10m` |
