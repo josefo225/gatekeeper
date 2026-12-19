@@ -36,6 +36,9 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   - Push only what the user has committed; if there are uncommitted changes, warn before pushing.
   - Never force-push and never push to `main`; only feature branches.
   - Create PRs against `main` with a summary and test plan. Never merge them.
+  - Whenever the user asks for a PR, also update the local Docker container with the branch's
+    code (`docker compose up -d --build gatekeeper`) and check that it starts healthy. Never
+    delete the database volume for this.
 - **Integration notes.** When a decision affects the apps that use gatekeeper (login flow,
   token claims, roles, endpoints, errors, how to register an app), add it to
   [INTEGRATION.md](INTEGRATION.md) in the same change. That file is the guide for every app
@@ -94,6 +97,9 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
 - **Signup:** open on the signup page, but a new user has **no access** to any app until an
   admin grants it. Logging in to an app without access shows a "waiting for access" page,
   not an error. The admin API can list users without access to approve them.
+  An admin can also create a user (`POST /api/v1/users`) with a temporary password and
+  `password_change_required`, also without access; it reports a taken email
+  (`user.emailTaken`), which signup never does.
 - **First admin:** created by `sql/script.sql` (initial data), with its `ADMIN` grant on
   `gatekeeper`; no startup code and no environment variables (the owner's choice). The hash
   in the repository can be attacked offline by guessing, so three rules apply:

@@ -22,6 +22,8 @@ import com.shk.gatekeeper.dto.request.PasswordResetRequest;
 import com.shk.gatekeeper.dto.request.UserAccessCreateRequest;
 import com.shk.gatekeeper.dto.request.UserAccessUpdateRequest;
 import com.shk.gatekeeper.dto.request.UserActiveRequest;
+import com.shk.gatekeeper.dto.request.UserCreateRequest;
+import com.shk.gatekeeper.dto.request.UserUpdateRequest;
 import com.shk.gatekeeper.dto.response.UserAccessResponse;
 import com.shk.gatekeeper.dto.response.UserResponse;
 import com.shk.gatekeeper.service.AccessService;
@@ -53,6 +55,18 @@ public class UserController {
 	@GetMapping("/{id}")
 	public UserResponse get(@PathVariable UUID id) {
 		return userService.get(id);
+	}
+
+	/** With a temporary password the user must change at the first login; never returned. */
+	@PostMapping
+	@ResponseStatus(HttpStatus.CREATED)
+	public UserResponse create(@Valid @RequestBody UserCreateRequest request) {
+		return userService.create(request);
+	}
+
+	@PutMapping("/{id}")
+	public UserResponse update(@PathVariable UUID id, @Valid @RequestBody UserUpdateRequest request) {
+		return userService.update(id, request);
 	}
 
 	@PatchMapping("/{id}/active")

@@ -120,6 +120,10 @@ also holds everything required before exposing it (security and the deployment g
       origins may use `GET`, `POST`, `PUT`, `PATCH` and `DELETE` with the `Authorization`,
       `Content-Type` and `X-Request-Id` headers, and the API's security chain turns CORS on
       explicitly.
+- [x] **Admin API — create and edit users:** for `ADMIN` on `gatekeeper`: create a user
+      (email, name and a temporary password, with `password_change_required`; no access until
+      granted) and edit a user's name and email (with version; email unique, stored lower
+      case). Needed by the Admin UI.
 - [ ] **Admin UI:** a small web app in its own repository (a client of the `gatekeeper`
         application, logging in through gatekeeper's login page) for the admin API: users,
         grants and roles, password resets, applications and clients. Until then the admin
@@ -135,10 +139,6 @@ Not needed for the goal; done after gatekeeper is live, in any order the owner c
       and gatekeeper for work on other projects (the admin UI) without a JDK or `bootRun`.
       Local only; the production image is part of the deployment. Done before the Admin UI
       (the owner's choice) because the admin UI's development needs a running gatekeeper.
-- [ ] **Admin API — create and edit users:** for `ADMIN` on `gatekeeper`: create a user
-      (email, name and a temporary password, with `password_change_required`; no access until
-      granted) and edit a user's name and email (with version; email unique, stored lower
-      case). In Phase 1 users create their own accounts on the signup page.
 - [ ] **"Me" endpoints:** `GET /me`, `PUT /me` (name, with version), `PUT /me/password`
       (current + new password), for any user with a valid token.
 - [ ] **Password reset by email:** "forgot password" by email with a single-use, short-lived

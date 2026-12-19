@@ -333,6 +333,8 @@ The admin approves new users by granting them access to an application. Base pat
 |---|---|---|---|
 | `GET` | `/users` | — | Page of users. Filters: `name`, `email` (part of the value, ignoring case and accents), `active`, `hasAccess` (`false` = waiting for access). `page`, `size` (default 20, max 100), `sort` (default `name`) |
 | `GET` | `/users/{id}` | — | One user |
+| `POST` | `/users` | `{ "email": "ana@example.com", "name": "Ana", "temporaryPassword": "..." }` | Create a user → `201` with the user (never the password) |
+| `PUT` | `/users/{id}` | `{ "email": "ana@example.com", "name": "Ana", "version": 3 }` | Change the email and name; returns the user |
 | `PATCH` | `/users/{id}/active` | `{ "active": false, "version": 3 }` | Deactivate / reactivate (soft delete); returns the user |
 | `PUT` | `/users/{id}/password` | `{ "temporaryPassword": "...", "version": 3 }` | Reset the password; returns the user (never the password) |
 | `POST` | `/users/{id}/access` | `{ "applicationCode": "mybudget", "roles": ["USER"] }` | Grant access → `201` with the grant |
@@ -348,8 +350,16 @@ A user (a page is `{ "content": [...], "page": { "size", "number", "totalElement
                 "version": 0, "createdAt": "...", "updatedAt": "...", "updatedBy": "..." } ] }
 ```
 
-- **`version`:** send back the `version` you read (the user's for `/active` and `/password`, the grant's for
+- **`version`:** send back the `version` you read (the user's for the user itself, `/active` and `/password`, the grant's for
   roles). If someone changed it in between: `409 conflict.version`; reload and retry.
+- **Creating a user:** for people who don't sign up themselves. The admin chooses a temporary
+  password and gives it to the user (as in a password reset, below): they must change it at
+  the first login. They have no access to any application until it is granted.
+- **Email and name:** email up to 254 characters, name up to 100; both required, surrounding
+  spaces removed. The email is stored lower case and is unique ignoring case
+  (`422 user.emailTaken`, also for an inactive user's email). A new email is the login name at
+  once (the old one stops working); the user's id, password, sessions and access don't
+  change. Apps see the new email and name in the next ID token or `userinfo` call.
 - **Roles:** 1–20 names, each 1–50 characters, free text (each app decides what they mean).
   Surrounding spaces and duplicates are removed; the order is kept.
 - **Rules:** an admin can't deactivate themselves (`user.selfDeactivation`); the last active
@@ -453,6 +463,7 @@ and its limits, to show next to the field:
 | `access.notFound` | 404 | `id` (the application code) | The user has no access to that application |
 | `access.exists` | 422 | `applicationCode` | The user already has access to that application; change its roles instead |
 | `access.lastAdmin` | 422 | — | The last active admin can't lose `ADMIN` on `gatekeeper` |
+| `user.emailTaken` | 422 | `email` | Another user already has that email |
 | `user.selfDeactivation` | 422 | — | Admins can't deactivate their own account |
 | `application.codeTaken` | 422 | `code` | An application with that code already exists |
 | `application.gatekeeperRequired` | 422 | — | The `gatekeeper` application can't be closed |
@@ -474,5 +485,6 @@ Not-found codes always follow `<resource>.notFound` with `args.id`.
 | `NotBlank` | — | Required text, can't be empty |
 | `NotNull` | — | Required value |
 | `NotEmpty` | — | Required list, can't be empty |
+| `Email` | `regexp`, `flags` (ignore them) | Not a valid email address |
 | `Pattern` | `regexp` | Text with the wrong format (e.g. a code with spaces or capitals) |
 | `Size` | `min`, `max` | Text length between `min` and `max` |

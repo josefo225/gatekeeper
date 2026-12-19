@@ -155,6 +155,34 @@
           }
         },
         {
+          "name": "Create user",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"ana@example.com\",\n  \"name\": \"Ana\",\n  \"temporaryPassword\": \"<type a temporary password, 12-128 characters>\"\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["users"]
+            },
+            "description": "201 with the user (never the password). They must change the temporary password at their first login and have no access until granted. 422 user.emailTaken. Don't save the request with a real password in it."
+          }
+        },
+        {
+          "name": "Update user",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"ana@example.com\",\n  \"name\": \"Ana\",\n  \"version\": 0\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{userId}}"]
+            },
+            "description": "Changes the email (the login name) and the name. Send the version you read (409 conflict.version otherwise). 422 user.emailTaken, 404 user.notFound."
+          }
+        },
+        {
           "name": "Deactivate / reactivate user",
           "request": {
             "method": "PATCH",

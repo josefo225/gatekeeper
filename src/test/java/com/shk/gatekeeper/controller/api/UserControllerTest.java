@@ -31,6 +31,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
 import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -38,9 +39,12 @@ import com.shk.gatekeeper.dto.request.PasswordResetRequest;
 import com.shk.gatekeeper.dto.request.UserAccessCreateRequest;
 import com.shk.gatekeeper.dto.request.UserAccessUpdateRequest;
 import com.shk.gatekeeper.dto.request.UserActiveRequest;
+import com.shk.gatekeeper.dto.request.UserCreateRequest;
+import com.shk.gatekeeper.dto.request.UserUpdateRequest;
 import com.shk.gatekeeper.dto.response.ApplicationSummaryResponse;
 import com.shk.gatekeeper.dto.response.UserAccessResponse;
 import com.shk.gatekeeper.dto.response.UserResponse;
+import com.shk.gatekeeper.entity.User;
 import com.shk.gatekeeper.exception.BusinessRuleException;
 import com.shk.gatekeeper.exception.GlobalExceptionHandler;
 import com.shk.gatekeeper.exception.ResourceNotFoundException;
@@ -124,6 +128,71 @@ class UserControllerTest {
 		mockMvc.perform(get("/api/v1/users/not-a-uuid"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("request.invalid"));
+	}
+
+	@Test
+	void createIs201WithTheUserWithoutThePassword() throws Exception {
+		when(userService.create(new UserCreateRequest("ana@example.com", "Ana", "temporary password"))).thenReturn(user());
+
+		mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\": \"ana@example.com\", \"name\": \"Ana\", \"temporaryPassword\": \"temporary password\"}"))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.id").value(ID.toString()))
+				.andExpect(jsonPath("$.temporaryPassword").doesNotExist())
+				.andExpect(jsonPath("$.passwordHash").doesNotExist());
+	}
+
+	@Test
+	void createWithInvalidFieldsIs400WithErrors() throws Exception {
+		mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\": \"not an email\", \"name\": \" \", \"temporaryPassword\": \"short\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("request.validation"))
+				.andExpect(jsonPath("$.errors.email.code").value("Email"))
+				.andExpect(jsonPath("$.errors.name.code").value("NotBlank"))
+				.andExpect(jsonPath("$.errors.temporaryPassword.code").value("Size"));
+		verify(userService, never()).create(any());
+	}
+
+	@Test
+	void createWithATakenEmailIs422() throws Exception {
+		when(userService.create(any())).thenThrow(new BusinessRuleException("user.emailTaken",
+				"A user with email ana@example.com already exists", Map.of("email", "ana@example.com")));
+
+		mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\": \"ana@example.com\", \"name\": \"Ana\", \"temporaryPassword\": \"temporary password\"}"))
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.code").value("user.emailTaken"))
+				.andExpect(jsonPath("$.args.email").value("ana@example.com"));
+	}
+
+	@Test
+	void updateReturnsTheUser() throws Exception {
+		when(userService.update(ID, new UserUpdateRequest("ana@example.com", "Ana", 2L))).thenReturn(user());
+
+		mockMvc.perform(put("/api/v1/users/{id}", ID).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\": \"ana@example.com\", \"name\": \"Ana\", \"version\": 2}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.name").value("Ana"));
+	}
+
+	@Test
+	void updateWithoutVersionIs400WithErrors() throws Exception {
+		mockMvc.perform(put("/api/v1/users/{id}", ID).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\": \"ana@example.com\", \"name\": \"Ana\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.version.code").value("NotNull"));
+		verify(userService, never()).update(any(), any());
+	}
+
+	@Test
+	void updateWithAStaleVersionIs409() throws Exception {
+		when(userService.update(any(), any())).thenThrow(new ObjectOptimisticLockingFailureException(User.class, ID));
+
+		mockMvc.perform(put("/api/v1/users/{id}", ID).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\": \"ana@example.com\", \"name\": \"Ana\", \"version\": 1}"))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("conflict.version"));
 	}
 
 	@Test
