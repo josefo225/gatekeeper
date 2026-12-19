@@ -32,6 +32,8 @@ import com.shk.gatekeeper.config.CurrentUser;
 import com.shk.gatekeeper.dto.request.PasswordResetRequest;
 import com.shk.gatekeeper.dto.request.SignupRequest;
 import com.shk.gatekeeper.dto.request.UserActiveRequest;
+import com.shk.gatekeeper.dto.request.UserCreateRequest;
+import com.shk.gatekeeper.dto.request.UserUpdateRequest;
 import com.shk.gatekeeper.dto.response.UserResponse;
 import com.shk.gatekeeper.exception.BusinessRuleException;
 import com.shk.gatekeeper.exception.ResourceNotFoundException;
@@ -100,6 +102,98 @@ class UserServiceTest {
 		assertThatThrownBy(() -> userService.get(unknown))
 				.isInstanceOf(ResourceNotFoundException.class)
 				.hasFieldOrPropertyWithValue("code", "user.notFound");
+	}
+
+	@Test
+	void createSavesTheUserWithATemporaryPasswordAndReturnsTheSavedCopy() {
+		UserCreateRequest request = new UserCreateRequest("Ana@Example.COM", "Ana", "temporary password");
+		User saved = account(true, 0);
+		when(userRepository.existsByEmail("ana@example.com")).thenReturn(false);
+		when(userMapper.toEntity(request)).thenReturn(new User());
+		when(passwordEncoder.encode("temporary password")).thenReturn("{bcrypt}temporary");
+		when(userRepository.saveAndFlush(any())).thenReturn(saved);
+		when(userMapper.toResponse(saved)).thenReturn(response);
+
+		assertThat(userService.create(request)).isSameAs(response);
+
+		ArgumentCaptor<User> created = ArgumentCaptor.forClass(User.class);
+		verify(userRepository).saveAndFlush(created.capture());
+		User user = created.getValue();
+		assertThat(user.getId()).isNotNull();
+		assertThat(user.getEmail()).isEqualTo("ana@example.com");
+		assertThat(user.getPasswordHash()).isEqualTo("{bcrypt}temporary");
+		assertThat(user.isPasswordChangeRequired()).isTrue();
+		assertThat(user.isActive()).isTrue();
+	}
+
+	@Test
+	void createWithATakenEmailInAnyCaseSavesNothing() {
+		when(userRepository.existsByEmail("ana@example.com")).thenReturn(true);
+
+		assertThatThrownBy(() -> userService.create(new UserCreateRequest("ANA@example.com", "Ana", "temporary password")))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasFieldOrPropertyWithValue("code", "user.emailTaken");
+		verify(userRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void updateChangesTheNameAndTheEmail() {
+		User user = account(true, 2);
+		user.setEmail("ana@example.com");
+		UserUpdateRequest request = new UserUpdateRequest("New@Example.com", "Ana López", 2L);
+		when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+		when(userRepository.existsByEmail("new@example.com")).thenReturn(false);
+		when(userMapper.toResponse(user)).thenReturn(response);
+
+		assertThat(userService.update(userId, request)).isSameAs(response);
+
+		assertThat(user.getEmail()).isEqualTo("new@example.com");
+		verify(userMapper).update(request, user);
+		verify(userRepository).saveAndFlush(user);
+	}
+
+	@Test
+	void updateWithTheUsersOwnEmailInAnotherCaseIsNotTaken() {
+		User user = account(true, 2);
+		user.setEmail("ana@example.com");
+		when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+		userService.update(userId, new UserUpdateRequest("ANA@example.com", "Ana López", 2L));
+
+		assertThat(user.getEmail()).isEqualTo("ana@example.com");
+		verify(userRepository, never()).existsByEmail(any());
+		verify(userRepository).saveAndFlush(user);
+	}
+
+	@Test
+	void updateWithATakenEmailSavesNothing() {
+		User user = account(true, 2);
+		user.setEmail("ana@example.com");
+		when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+		when(userRepository.existsByEmail("bob@example.com")).thenReturn(true);
+
+		assertThatThrownBy(() -> userService.update(userId, new UserUpdateRequest("bob@example.com", "Ana", 2L)))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasFieldOrPropertyWithValue("code", "user.emailTaken");
+		assertThat(user.getEmail()).isEqualTo("ana@example.com");
+		verify(userRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void updateWithAStaleVersionIs409AndSavesNothing() {
+		when(userRepository.findById(userId)).thenReturn(Optional.of(account(true, 2)));
+
+		assertThatThrownBy(() -> userService.update(userId, new UserUpdateRequest("ana@example.com", "Ana", 1L)))
+				.isInstanceOf(ObjectOptimisticLockingFailureException.class);
+		verify(userRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void updateOfAnUnknownUserIs404() {
+		when(userRepository.findById(userId)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> userService.update(userId, new UserUpdateRequest("ana@example.com", "Ana", 0L)))
+				.isInstanceOf(ResourceNotFoundException.class);
 	}
 
 	@Test

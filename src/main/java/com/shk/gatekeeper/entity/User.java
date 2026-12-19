@@ -42,7 +42,7 @@ public class User {
 
 	private boolean active = true;
 
-	/** Set by an admin's password reset: a new password must be chosen at the next login. */
+	/** Set when an admin creates the user or resets their password: a new password must be chosen at the next login. */
 	private boolean passwordChangeRequired;
 
 	@Version

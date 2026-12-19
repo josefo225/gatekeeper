@@ -8,6 +8,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.shk.gatekeeper.dto.request.UserCreateRequest;
+import com.shk.gatekeeper.dto.request.UserUpdateRequest;
 import com.shk.gatekeeper.dto.response.UserAccessResponse;
 import com.shk.gatekeeper.dto.response.UserResponse;
 import com.shk.gatekeeper.entity.Application;
@@ -56,6 +58,34 @@ class UserMapperTest {
 		grant.getRoles().add("ADMIN");
 
 		assertThat(response.roles()).containsExactly("USER", "OWNER");
+	}
+
+	@Test
+	void toEntityCopiesOnlyTheName() {
+		User user = mapper.toEntity(new UserCreateRequest("ana@example.com", "Ana", "temporary password"));
+
+		assertThat(user.getName()).isEqualTo("Ana");
+		assertThat(user.getId()).isNull();
+		assertThat(user.getEmail()).isNull();
+		assertThat(user.getPasswordHash()).isNull();
+		assertThat(user.isActive()).isTrue();
+		assertThat(user.getAccess()).isEmpty();
+	}
+
+	@Test
+	void updateChangesOnlyTheName() {
+		User user = user();
+		UUID id = user.getId();
+
+		mapper.update(new UserUpdateRequest("new@example.com", "Ana López", 9L), user);
+
+		assertThat(user.getName()).isEqualTo("Ana López");
+		assertThat(user.getId()).isEqualTo(id);
+		assertThat(user.getEmail()).isEqualTo("ana@example.com");
+		assertThat(user.getPasswordHash()).isEqualTo("{bcrypt}secret-hash");
+		assertThat(user.isPasswordChangeRequired()).isTrue();
+		assertThat(user.getVersion()).isEqualTo(4);
+		assertThat(user.getAccess()).hasSize(1);
 	}
 
 	private static User user() {

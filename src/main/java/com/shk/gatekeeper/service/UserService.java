@@ -20,6 +20,8 @@ import com.shk.gatekeeper.config.CurrentUser;
 import com.shk.gatekeeper.dto.request.PasswordResetRequest;
 import com.shk.gatekeeper.dto.request.SignupRequest;
 import com.shk.gatekeeper.dto.request.UserActiveRequest;
+import com.shk.gatekeeper.dto.request.UserCreateRequest;
+import com.shk.gatekeeper.dto.request.UserUpdateRequest;
 import com.shk.gatekeeper.dto.response.UserResponse;
 import com.shk.gatekeeper.entity.User;
 import com.shk.gatekeeper.exception.BusinessRuleException;
@@ -29,8 +31,8 @@ import com.shk.gatekeeper.repository.UserRepository;
 
 /**
  * Users' accounts: signup, the lookup Spring Security uses to check a login, the forced
- * password change after an admin's reset, and the admin API's list, details, deactivation and
- * password reset (grants: {@link AccessService}).
+ * password change after an admin's reset, and the admin API's list, details, creation, editing,
+ * deactivation and password reset (grants: {@link AccessService}).
  */
 @Service
 @Transactional(readOnly = true)
@@ -59,6 +61,44 @@ public class UserService implements UserDetailsService {
 
 	public UserResponse get(UUID id) {
 		return userMapper.toResponse(find(id));
+	}
+
+	/**
+	 * Creates a user with the temporary password the admin chose, which they must change at the
+	 * first login, and with no access to any application until it is granted. Unlike signup, it
+	 * reports an email that is already taken: only admins get here.
+	 */
+	@Transactional
+	public UserResponse create(UserCreateRequest request) {
+		String email = normalizeEmail(request.email());
+		checkEmailIsFree(email);
+		User user = userMapper.toEntity(request);
+		user.setId(UUID.randomUUID());
+		user.setEmail(email);
+		user.setPasswordHash(passwordEncoder.encode(request.temporaryPassword()));
+		user.setPasswordChangeRequired(true);
+		// The id is already set, so Spring Data merges: only the returned copy has the audit dates.
+		User saved = userRepository.saveAndFlush(user);
+		log.info("User created: id={}, by={}", saved.getId(), actor());
+		return userMapper.toResponse(saved);
+	}
+
+	/** Changes a user's name and email (the login name from then on). Their id never changes. */
+	@Transactional
+	public UserResponse update(UUID id, UserUpdateRequest request) {
+		User user = find(id);
+		if (user.getVersion() != request.version()) {
+			throw new ObjectOptimisticLockingFailureException(User.class, id);
+		}
+		String email = normalizeEmail(request.email());
+		if (!email.equals(user.getEmail())) {
+			checkEmailIsFree(email);
+		}
+		userMapper.update(request, user);
+		user.setEmail(email);
+		userRepository.saveAndFlush(user);
+		log.info("User updated: id={}, by={}", id, actor());
+		return userMapper.toResponse(user);
 	}
 
 	/**
@@ -131,6 +171,13 @@ public class UserService implements UserDetailsService {
 
 	private User find(UUID id) {
 		return userRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("User", id));
+	}
+
+	private void checkEmailIsFree(String email) {
+		if (userRepository.existsByEmail(email)) {
+			throw new BusinessRuleException("user.emailTaken", "A user with email " + email + " already exists",
+					Map.of("email", email));
+		}
 	}
 
 	private String actor() {

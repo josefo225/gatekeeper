@@ -94,6 +94,9 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
 - **Signup:** open on the signup page, but a new user has **no access** to any app until an
   admin grants it. Logging in to an app without access shows a "waiting for access" page,
   not an error. The admin API can list users without access to approve them.
+  An admin can also create a user (`POST /api/v1/users`) with a temporary password and
+  `password_change_required`, also without access; it reports a taken email
+  (`user.emailTaken`), which signup never does.
 - **First admin:** created by `sql/script.sql` (initial data), with its `ADMIN` grant on
   `gatekeeper`; no startup code and no environment variables (the owner's choice). The hash
   in the repository can be attacked offline by guessing, so three rules apply:
