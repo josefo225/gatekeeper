@@ -177,7 +177,7 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   at startup.
 - **Three security filter chains:** the OAuth2/OIDC endpoints (`AuthorizationServerConfig`,
   order 1, with CORS from `gatekeeper.cors.allowed-origins`), the API (`SecurityConfig`,
-  order 2: `/api/v1/**`, stateless, no CSRF) and everything else (`SecurityConfig`, order 3:
+  order 2: `/api/v1/**`, stateless, no CSRF, same CORS) and everything else (`SecurityConfig`, order 3:
   pages and form login).
 - **Testing the login flow** locally: the Playwright scripts in `e2e/` (see its README), with
   their own Chromium (no profile), started with
@@ -220,7 +220,9 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   `th:utext`. Password fields are never filled back in.
 - Emails are compared case-insensitively (stored lower case).
 - CORS: only the configured app origins (`gatekeeper.cors.allowed-origins`), needed for the
-  browser's token exchange.
+  browser's token exchange and the admin UI's API calls. One rule for every path: `GET`,
+  `POST`, `PUT`, `PATCH`, `DELETE`; headers `Authorization`, `Content-Type`, `X-Request-Id`;
+  never credentials (cookies).
 - Do not expose gatekeeper publicly before every Phase 1 feature in `FEATURES.md` is done.
 
 ### Errors
