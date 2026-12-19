@@ -36,6 +36,9 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   - Push only what the user has committed; if there are uncommitted changes, warn before pushing.
   - Never force-push and never push to `main`; only feature branches.
   - Create PRs against `main` with a summary and test plan. Never merge them.
+  - Whenever the user asks for a PR, also update the local Docker container with the branch's
+    code (`docker compose up -d --build gatekeeper`) and check that it starts healthy. Never
+    delete the database volume for this.
 - **Integration notes.** When a decision affects the apps that use gatekeeper (login flow,
   token claims, roles, endpoints, errors, how to register an app), add it to
   [INTEGRATION.md](INTEGRATION.md) in the same change. That file is the guide for every app
