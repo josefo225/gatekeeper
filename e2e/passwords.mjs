@@ -145,6 +145,14 @@ try {
 	await shot(user.page, 'change-password-mobile');
 	await user.page.setViewportSize({ width: 1000, height: 760 });
 	const verifier = await authorize(user, USER_EMAIL, null);
+	// Headless Chromium never asks for the icons, real browsers do: they must not replace the
+	// saved authorization request (checked by the return to the app below).
+	const icon = await user.page.evaluate(async () => {
+		await fetch('/favicon.ico');
+		const response = await fetch('/favicon.svg');
+		return `${response.status} ${response.headers.get('content-type')}`;
+	});
+	check('the icon loads on the change page', icon === '200 image/svg+xml', icon);
 	user.callbackUrl = null;
 	await changeForm(user.page, TEMPORARY, NEW_PASSWORD, NEW_PASSWORD);
 	await waitForCallbackOr(user, []);

@@ -4,10 +4,12 @@
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>gatekeeper</title>
+	<link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
 	<link rel="stylesheet" th:href="@{/css/gatekeeper.css}">
 </head>
 <body>
 <!-- Shown when someone opens gatekeeper directly; users coming from an app go back to it. -->
+<header class="brand"><svg class="icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path class="duo" d="M4.5 21V10.5a7.5 7.5 0 0 1 15 0V21z"/><path d="M4.5 21V10.5a7.5 7.5 0 0 1 15 0V21"/><path d="M3 21h18M9.5 21v-8M14.5 21v-8M9.5 13h5"/></svg><span>gatekeeper</span></header>
 <main class="card">
 	<h1>You are logged in</h1>
 	<p>You can close this page and go back to your app.</p>

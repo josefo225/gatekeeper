@@ -65,9 +65,10 @@ class PasswordChangeFilterTest {
 	}
 
 	@Test
-	void theChangePageLogoutAndStylesStayOpen() throws Exception {
+	void theChangePageLogoutStylesAndIconsStayOpen() throws Exception {
 		loggedIn();
-		for (String path : new String[] { "/change-password", "/logout", "/connect/logout", "/error", "/css/gatekeeper.css" }) {
+		for (String path : new String[] { "/change-password", "/logout", "/connect/logout", "/error", "/css/gatekeeper.css",
+				"/favicon.svg", "/favicon.ico" }) {
 			MockFilterChain chain = new MockFilterChain();
 			filter.doFilter(new MockHttpServletRequest("GET", path), new MockHttpServletResponse(), chain);
 			assertThat(chain.getRequest()).as(path).isNotNull();

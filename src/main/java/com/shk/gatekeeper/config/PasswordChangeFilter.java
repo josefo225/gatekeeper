@@ -33,8 +33,12 @@ public class PasswordChangeFilter extends OncePerRequestFilter {
 
 	public static final String CHANGE_PASSWORD_PATH = "/change-password";
 
-	/** What a user who must change their password can still open. */
-	private static final Set<String> ALLOWED_PATHS = Set.of(CHANGE_PASSWORD_PATH, "/logout", "/connect/logout", "/error");
+	/**
+	 * What a user who must change their password can still open. The browser asks for the icons on
+	 * its own: redirecting them would also save them as the page to continue to.
+	 */
+	private static final Set<String> ALLOWED_PATHS = Set.of(CHANGE_PASSWORD_PATH, "/logout", "/connect/logout", "/error",
+			"/favicon.svg", "/favicon.ico");
 
 	private final UserService userService;
 	private final RequestCache requestCache = new HttpSessionRequestCache();
