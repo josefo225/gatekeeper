@@ -22,7 +22,8 @@ try {
 	// 1. A protected page sends an anonymous user to the login page.
 	await page.goto(`${BASE}/`);
 	check(`anonymous / goes to login (${path()})`, path() === '/login');
-	check('stylesheet applied', await page.locator('button').evaluate(b => getComputedStyle(b).backgroundColor) === 'rgb(37, 99, 235)');
+	// The primary button's purple (--color-primary, the admin UI's dark theme).
+	check('stylesheet applied', await page.locator('button').evaluate(b => getComputedStyle(b).backgroundColor) === 'rgb(167, 139, 250)');
 	await shot('login');
 
 	// 2. Signup link, then an invalid form: errors next to the fields, values kept, password not.

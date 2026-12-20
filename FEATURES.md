@@ -177,6 +177,11 @@ Not needed for the goal; done after gatekeeper is live, in any order the owner c
       table of previous refresh token hashes (Spring's tables get no new columns).
 - [ ] **Signing key rotation:** publish a new key next to the old one in `/oauth2/jwks`, sign
       with the new one, remove the old one once every token it signed has expired.
+- [x] **Pages style:** the login, signup, change password, waiting for access and home pages
+      get the admin UI's look (gatekeeper-ui): its dark theme's design tokens (purple as the
+      main color), the gate icon and name above the card, icons in the success and error
+      messages, and the same purple gate favicon. Dark only and still no script; same fields,
+      texts, CSRF and escaping. `e2e/pages.mjs` checks the new primary color.
 
 ## Not planned
 

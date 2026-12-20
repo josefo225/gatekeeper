@@ -4,17 +4,19 @@
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Log in · gatekeeper</title>
+	<link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
 	<link rel="stylesheet" th:href="@{/css/gatekeeper.css}">
 </head>
 <body>
+<header class="brand"><svg class="icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path class="duo" d="M4.5 21V10.5a7.5 7.5 0 0 1 15 0V21z"/><path d="M4.5 21V10.5a7.5 7.5 0 0 1 15 0V21"/><path d="M3 21h18M9.5 21v-8M14.5 21v-8M9.5 13h5"/></svg><span>gatekeeper</span></header>
 <main class="card">
 	<h1>Log in</h1>
 
 	<!-- One message for every failure (unknown email, wrong password, inactive user):
 	     the page never reveals whether an email has an account. -->
-	<p class="message error" th:if="${param.error}">Invalid email or password.</p>
-	<p class="message" th:if="${param.signup}">Account created. You can now log in.</p>
-	<p class="message" th:if="${param.logout}">You have been logged out.</p>
+	<p class="message error" th:if="${param.error}"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path class="duo" d="M10.3 4.2 2.6 17.6A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-2.9L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17h.01"/></svg><span>Invalid email or password.</span></p>
+	<p class="message" th:if="${param.signup}"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle class="duo" cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16 9.8"/></svg><span>Account created. You can now log in.</span></p>
+	<p class="message" th:if="${param.logout}"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle class="duo" cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16 9.8"/></svg><span>You have been logged out.</span></p>
 
 	<!-- th:action adds the CSRF token. Spring Security handles this POST. -->
 	<form th:action="@{/login}" method="post">

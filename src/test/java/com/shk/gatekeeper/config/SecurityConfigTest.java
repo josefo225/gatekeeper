@@ -96,8 +96,9 @@ class SecurityConfigTest {
 	}
 
 	@Test
-	void stylesheetIsOpen() throws Exception {
+	void stylesheetAndIconAreOpen() throws Exception {
 		mockMvc.perform(get("/css/gatekeeper.css")).andExpect(status().isOk());
+		mockMvc.perform(get("/favicon.svg")).andExpect(status().isOk());
 	}
 
 	@Test
