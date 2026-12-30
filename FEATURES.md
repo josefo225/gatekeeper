@@ -162,7 +162,7 @@ Not needed for the goal; done after gatekeeper is live, in any order the owner c
 - [ ] **Multi-factor login:** TOTP as a second factor.
 - [ ] **Integration tests:** whole system against a real PostgreSQL with Testcontainers,
       including the full login and token flow.
-- [ ] **Automatic tests on GitHub and repository page** (started, then paused by the owner on
+- [x] **Automatic tests on GitHub and repository page** (started, then paused by the owner on
       2026-12-29): GitHub runs the tests on every pull request and on every change in `main`,
       and the repository's page says what the project is, because it is part of the owner's
       portfolio.
