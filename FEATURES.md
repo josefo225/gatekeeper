@@ -162,6 +162,25 @@ Not needed for the goal; done after gatekeeper is live, in any order the owner c
 - [ ] **Multi-factor login:** TOTP as a second factor.
 - [ ] **Integration tests:** whole system against a real PostgreSQL with Testcontainers,
       including the full login and token flow.
+- [ ] **Automatic tests on GitHub and repository page** (started, then paused by the owner on
+      2026-12-29): GitHub runs the tests on every pull request and on every change in `main`,
+      and the repository's page says what the project is, because it is part of the owner's
+      portfolio.
+      - **Done so far:** `.github/workflows/tests.yml` was written on 2026-12-29. It has never
+        run on GitHub. It runs `bash gradlew test`, not `./gradlew`: `gradlew` is not marked as
+        executable in git, so `./gradlew` fails on Linux.
+      - **Result:** All 264 tests passed in a clean Linux container.
+      - **To continue:** use a new branch from an updated `main`, check the latest versions of
+        the `actions/…` in the file, open the PR and check that the tests pass there. Then mark
+        this feature `[x]`.
+      - **GitHub page:** the repository `gatekeeper` has no description or topics. Proposed
+        ones, not approved or published yet. Description: "Single sign-on service for my apps:
+        users, login and access to each app. OAuth 2.1 / OpenID Connect with Spring
+        Authorization Server." Topics: java, spring-boot, spring-security,
+        spring-authorization-server, oauth2, openid-connect, authentication, postgresql, docker.
+      - **Costs:** free while the repository is public and uses the standard machine
+        (`ubuntu-latest`). The larger machines are always paid. Don't save files from the tests,
+        because the storage can cost money.
 - [ ] **Monitoring dashboards:** Prometheus and Grafana (shared with the other apps' feature).
 - [ ] **Access log status fix:** when Tomcat refuses a request before it reaches the app (e.g.
       a form body that isn't valid UTF-8), the client gets 400 but `RequestLoggingFilter`
