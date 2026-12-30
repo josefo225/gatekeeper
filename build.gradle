@@ -55,4 +55,5 @@ tasks.named('bootRun') {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	testLogging { exceptionFormat = 'full' }
 }

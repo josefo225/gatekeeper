@@ -317,6 +317,8 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   `SecurityConfigTest`).
 - Integration tests (Testcontainers + PostgreSQL, full login flow) are a future feature; until
   then the browser checks in `e2e/` cover the pages and the login flow.
+- GitHub runs the unit tests (`.github/workflows/tests.yml`) on every pull request and on every
+  change in `main`. A failed test shows on the pull request but doesn't block the merge.
 
 ## CRUD implementation
 

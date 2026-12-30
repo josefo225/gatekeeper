@@ -1,5 +1,7 @@
 # gatekeeper
 
+[![Tests](https://github.com/josefo225/gatekeeper/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/josefo225/gatekeeper/actions/workflows/tests.yml)
+
 The identity service shared by all the owner's apps (e.g. mybudget). It owns the users, their
 login and their access to each app; apps never see passwords or user tables, they trust
 gatekeeper's signed tokens. Built on **Spring Authorization Server** (OAuth 2.1 / OpenID
@@ -11,6 +13,22 @@ Java 25, Spring Boot 4, Gradle, PostgreSQL.
 - [INTEGRATION.md](INTEGRATION.md): how an app (backend and frontend) connects to gatekeeper.
 - [FEATURES.md](FEATURES.md): what is done and what comes next.
 - [CLAUDE.md](CLAUDE.md): the project's decisions and working rules.
+
+## Highlights
+
+- **One login for every app:** OAuth 2.1 / OpenID Connect, authorization code + PKCE. Apps never
+  see a password.
+- **Access per app:** each user gets roles for each application, and a token only carries the
+  roles for the app it was issued to.
+- **Short-lived tokens:** signed access tokens that last 10 minutes by default, and refresh
+  tokens that change on every use. Access is checked again at every refresh.
+- **Careful with accounts:** login and signup don't reveal whether an email exists, and failed
+  logins are designed to take the same time.
+- **Standard security:** Spring Security and Spring Authorization Server, with no custom
+  cryptography.
+- **Admin API:** users, access, applications and clients, only for administrators.
+
+![gatekeeper's login page](docs/login.png)
 
 ## Run locally
 
