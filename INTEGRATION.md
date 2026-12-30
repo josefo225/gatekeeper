@@ -135,8 +135,9 @@ the flow by hand.
   **not** invalidate refresh tokens: an app that skips the revocation stays logged in.
 - **CORS:** the token exchange happens from the app's origin. gatekeeper only accepts origins
   in its `gatekeeper.cors.allowed-origins` setting (locally `http://localhost:5173`, mybudget's
-  web app, and `http://localhost:5174`, gatekeeper's admin UI): ask for each app's origins to
-  be added. The same origins may call gatekeeper's API (see *Calling gatekeeper's API*).
+  web app, `http://localhost:5174`, gatekeeper's admin UI, and `http://localhost:5175`,
+  myhealth's web app): ask for each app's origins to be added. The same origins may call
+  gatekeeper's API (see *Calling gatekeeper's API*).
 - Errors from these endpoints use the standard OAuth2 format (`{"error": "invalid_grant"}`),
   not the Problem Details of gatekeeper's API (see *OAuth2 errors in apps*).
 
