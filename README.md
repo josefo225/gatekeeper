@@ -62,8 +62,8 @@ The container runs the same `local` profile as `bootRun`, on the same URLs below
 
 The `local` profile (`application-local.properties`, set by `bootRun`) generates a signing key
 at each start (tokens don't survive a restart), points to the Docker database, allows the
-origins `http://localhost:5173` (mybudget's Vite dev server) and `http://localhost:5174` (the
-admin UI's), enables Swagger UI and DEBUG logs
+origins `http://localhost:5173` (mybudget's Vite dev server), `http://localhost:5174` (the
+admin UI's) and `http://localhost:5175` (myhealth's), enables Swagger UI and DEBUG logs
 (SQL without values). Never use it outside a developer's machine.
 
 **Initial data** (from `sql/script.sql`): the first admin `admin@gatekeeper.local`, whose
