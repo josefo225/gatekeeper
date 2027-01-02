@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -48,10 +49,14 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import com.shk.gatekeeper.controller.page.HomeController;
 import com.shk.gatekeeper.controller.page.LoginController;
 import com.shk.gatekeeper.controller.page.PasswordChangeController;
+import com.shk.gatekeeper.controller.page.RoleRequestPageController;
 import com.shk.gatekeeper.controller.page.SignupController;
 import com.shk.gatekeeper.entity.User;
 import com.shk.gatekeeper.mapper.UserMapper;
 import com.shk.gatekeeper.repository.UserRepository;
+import com.shk.gatekeeper.service.RoleRequestService;
+import com.shk.gatekeeper.service.RoleRequestService.RoleOffer;
+import com.shk.gatekeeper.service.RoleRequestService.State;
 import com.shk.gatekeeper.service.UserService;
 
 /**
@@ -62,7 +67,7 @@ import com.shk.gatekeeper.service.UserService;
  * a request that passes security gets 404.
  */
 @WebMvcTest(controllers = { LoginController.class, SignupController.class, HomeController.class,
-		PasswordChangeController.class })
+		PasswordChangeController.class, RoleRequestPageController.class })
 @Import({ SecurityConfig.class, UserService.class, CurrentUser.class, AuthorizationServerConfigTest.TestKey.class })
 @TestPropertySource(properties = "spring.security.oauth2.authorizationserver.issuer=" + AuthorizationServerConfigTest.ISSUER)
 class SecurityConfigTest {
@@ -84,6 +89,9 @@ class SecurityConfigTest {
 
 	@MockitoBean
 	private UserMapper userMapper;
+
+	@MockitoBean
+	private RoleRequestService roleRequestService;
 
 	@Test
 	void loginAndSignupPagesAreOpenAndTheirFormsCarryTheCsrfToken() throws Exception {
@@ -152,6 +160,46 @@ class SecurityConfigTest {
 		assertThat(user.isPasswordChangeRequired()).isFalse();
 		assertThat(passwordEncoder.matches("my own new password", user.getPasswordHash())).isTrue();
 		verify(userRepository).saveAndFlush(user);
+	}
+
+	@Test
+	void theRoleRequestPageNeedsALoginAndTheCsrfToken() throws Exception {
+		mockMvc.perform(get("/request-role").param("application", "tetrapod").param("role", "ORGANIZER"))
+				.andExpect(redirectedUrl("/login"));
+		mockMvc.perform(post("/request-role").with(loggedIn())
+				.param("application", "tetrapod").param("role", "ORGANIZER"))
+				.andExpect(status().isForbidden());
+		verifyNoInteractions(roleRequestService);
+	}
+
+	@Test
+	void theRoleRequestPageShowsTheFormWithItsValuesEscaped() throws Exception {
+		when(roleRequestService.open(USER_ID, "tetrapod", "ORGANIZER"))
+				.thenReturn(Optional.of(new RoleOffer("Tetrapod <b>", State.AVAILABLE)));
+
+		String page = mockMvc.perform(post("/request-role").with(csrf()).with(loggedIn())
+				.param("application", "tetrapod").param("role", "ORGANIZER").param("reason", "<i>" + "a".repeat(300)))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+
+		assertThat(page).contains("Tetrapod &lt;b&gt;").contains("&lt;i&gt;aaa").contains("Write 300 characters or less.")
+				.contains("name=\"_csrf\"").contains("name=\"role\" value=\"ORGANIZER\"").doesNotContain("<i>");
+		verify(roleRequestService, never()).ask(any(), any(), any(), any());
+	}
+
+	@Test
+	void theRoleRequestPageShowsEachStateWithoutTheForm() throws Exception {
+		when(roleRequestService.open(USER_ID, "tetrapod", "ORGANIZER"))
+				.thenReturn(Optional.of(new RoleOffer("Tetrapod", State.REQUESTED)))
+				.thenReturn(Optional.of(new RoleOffer("Tetrapod", State.GRANTED)))
+				.thenReturn(Optional.empty());
+
+		for (String text : List.of("You already asked for this role.", "You have this role.", "This role can&#39;t be requested.")) {
+			String page = mockMvc.perform(get("/request-role").with(loggedIn())
+					.param("application", "tetrapod").param("role", "ORGANIZER"))
+					.andReturn().getResponse().getContentAsString();
+			assertThat(page.replace("can't", "can&#39;t")).contains(text).doesNotContain("Send request");
+		}
 	}
 
 	@Test

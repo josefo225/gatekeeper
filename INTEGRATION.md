@@ -11,7 +11,8 @@ It covers **web apps** (a React frontend with a Spring backend, e.g. mybudget). 
 ## Checklist for a new app
 
 1. **gatekeeper (an admin, from Postman or the admin UI):** create the application, register
-   its web client, grant users access (see *Registering an app*). Ask for the web origin to be
+   its web client, and choose how users get access: by hand, or with a default role (see
+   *Registering an app* and *How users get roles*). Ask for the web origin to be
    added to `gatekeeper.cors.allowed-origins` (a deployment setting).
 2. **Backend:** an OAuth2 resource server with gatekeeper as issuer and your application code
    as audience; the user id is the token's `sub`, roles come from `roles` (see *Validating
@@ -38,7 +39,9 @@ It covers **web apps** (a React frontend with a Spring backend, e.g. mybudget). 
 - **Users sign up and log in on gatekeeper's own pages** (`/signup`, `/login`). Apps never
   show a login or signup form and never receive a password: they send the user to gatekeeper
   (see *Login flow*) and get tokens back.
-- A new account has **no access to any app** until an admin grants it.
+- A new account has **no access to any app**. Each app gets its users in one of three ways (see
+  *How users get roles*): an admin grants the access by hand, an admin approves the request that
+  the first login creates, or the first login gives it at once.
 - The **user id** (a UUID) is what identifies a user in every app; it's the tokens' `sub`.
   Emails can change, so apps must never use the email as the user's key.
 - **Forgotten passwords:** for now an admin sets a temporary password (see *Admin API —
@@ -63,7 +66,8 @@ clients*), usually from Postman:
    are always public with PKCE.
 3. **Ask for the web origins to be added** to `gatekeeper.cors.allowed-origins` (a deployment
    setting) so the browser can call the token endpoint.
-4. **Grant users access** to the application with their roles (users admin API).
+4. **Choose how users get roles** (see *How users get roles*), or grant each user access to the
+   application by hand (users admin API).
 
 Registrations are **data, not configuration**: each environment (local, production) gets its
 own, with its own URLs, done through the admin API.
@@ -85,8 +89,61 @@ the *Applications*, *Clients* and *Users* folders, as an admin):
    `POST /api/v1/users/{id}/access` `{ "applicationCode": "mybudget", "roles": ["USER"] }`.
    mybudget decides what its role names mean.
 
+**Example: tetrapod, locally** (Vite dev server on `http://localhost:5176`, already in the local
+`gatekeeper.cors.allowed-origins`): players enter alone or wait for an admin, and ask to be organizers.
+
+1. `POST /api/v1/applications` `{ "code": "tetrapod", "name": "Tetrapod" }`
+2. `POST /api/v1/applications/tetrapod/clients`
+   ```json
+   { "clientId": "tetrapod-web", "name": "Tetrapod (web)",
+     "redirectUris": ["http://localhost:5176/callback"],
+     "postLogoutRedirectUris": ["http://localhost:5176/"],
+     "scopes": ["openid", "profile", "email"] }
+   ```
+3. `PUT /api/v1/applications/tetrapod/roles`
+   `{ "defaultRole": "PLAYER", "automaticAccess": false, "requestableRoles": ["ORGANIZER"], "version": 0 }`.
+   With `automaticAccess: true`, new players enter without waiting. Send the `version` you read.
+
 Closing an application (`active = false`) stops all its clients from getting or refreshing
 tokens (`invalid_client`); grants are kept, so reopening it restores access.
+
+## How users get roles
+
+Each application has three settings (`PUT /api/v1/applications/{code}/roles`, for an admin). All are
+off in a new application, where an admin grants every access by hand:
+
+| Setting | Meaning |
+|---|---|
+| `defaultRole` | The role of a new user who logs in to the app (e.g. `PLAYER`); `null`: none |
+| `automaticAccess` | `true`: the new user gets the default role at the login and enters. `false`: the login creates a **request** for it and the user sees "waiting for access" until an admin approves it |
+| `requestableRoles` | The roles a user may ask for on gatekeeper's page (e.g. `["ORGANIZER"]`) |
+
+- **The switch can change at any time**, with no deployment. Turned on, the users who were waiting
+  enter at their next login. Turned off, the users who already entered keep their access.
+- **Only for users with nothing in the application.** If an admin gave roles by hand, gatekeeper
+  adds nothing. A user an admin rejected or removed never gets in alone, with the switch on or off.
+  One exception: a user who never had a request and is removed while the application has **no**
+  default role is forgotten, and looks like a new user if you set a default role later. So set it
+  before the first user and never clear it: to close the door, turn the switch off.
+- The `gatekeeper` application refuses these settings: its roles are only granted by an admin.
+
+**Asking for a role.** Your app only needs a link (open it in a new tab):
+
+```
+{issuer}/request-role?application=tetrapod&role=ORGANIZER
+```
+
+- A user who isn't logged in logs in or signs up first and comes back to the page. A new user also
+  gets the default role there when the access is automatic.
+- The user can write why they need it (optional, up to 300 characters) and sends the request. The
+  page then says that an administrator has to approve it, also after a rejection: your app can't
+  know the answer. There is one request per user and role. Nobody is notified: an admin looks at the list.
+- **Approving adds the role** and keeps the ones the user had (a new user also gets the default role).
+  It arrives in the next token: at most 10 minutes later, or at once with a new login.
+- **The link can only ask, never give.** A role that isn't in `requestableRoles`, or an unknown or
+  closed application, shows "This role can't be requested" (`404`), whatever the user writes in it.
+- **Your backend must still check the role in every request** (`roles` in the access token).
+  Hiding a button in the frontend protects nothing.
 
 ## Login flow (web apps)
 
@@ -99,10 +156,10 @@ the flow by hand.
 - **Client:** each app has a **public** client (no secret) registered in gatekeeper, with its
   exact redirect URIs and post-logout redirect URIs. PKCE (`S256`) is **required**. There is
   no consent screen (all apps are first-party). See *Registering an app*.
-- **Access:** a user gets tokens for your app only while their account is active and an
-  admin has granted them access to your application. A logged-in user without access sees
-  gatekeeper's **"waiting for access" page** and is **not** sent back to your app (new users
-  have no access until an admin grants it). If access is revoked between the login and the
+- **Access:** a user gets tokens for your app only while their account is active and they have
+  access to your application. A logged-in user without access sees
+  gatekeeper's **"waiting for access" page** and is **not** sent back to your app (a new user
+  sees it unless your app has automatic access, see *How users get roles*). If access is revoked between the login and the
   code exchange, the token request fails with `invalid_grant`: start the login again.
 - **Temporary password:** a user whose password an admin has reset sees the "change
   password" page after logging in and only comes back to your app (with a code) once they've
@@ -135,8 +192,8 @@ the flow by hand.
   **not** invalidate refresh tokens: an app that skips the revocation stays logged in.
 - **CORS:** the token exchange happens from the app's origin. gatekeeper only accepts origins
   in its `gatekeeper.cors.allowed-origins` setting (locally `http://localhost:5173`, mybudget's
-  web app, `http://localhost:5174`, gatekeeper's admin UI, and `http://localhost:5175`,
-  myhealth's web app): ask for each app's origins to be added. The same origins may call
+  web app, `http://localhost:5174`, gatekeeper's admin UI, `http://localhost:5175`,
+  myhealth's web app, and `http://localhost:5176`, tetrapod's web app): ask for each app's origins to be added. The same origins may call
   gatekeeper's API (see *Calling gatekeeper's API*).
 - Errors from these endpoints use the standard OAuth2 format (`{"error": "invalid_grant"}`),
   not the Problem Details of gatekeeper's API (see *OAuth2 errors in apps*).
@@ -332,7 +389,7 @@ The admin approves new users by granting them access to an application. Base pat
 
 | Method | Path | Body | Result |
 |---|---|---|---|
-| `GET` | `/users` | — | Page of users. Filters: `name`, `email` (part of the value, ignoring case and accents), `active`, `hasAccess` (`false` = waiting for access). `page`, `size` (default 20, max 100), `sort` (default `name`) |
+| `GET` | `/users` | — | Page of users. Filters: `name`, `email` (part of the value, ignoring case and accents), `active`, `hasAccess` (`false` = waiting for access; `true` also includes removed users whose grant has `roles: []`). `page`, `size` (default 20, max 100), `sort` (default `name`) |
 | `GET` | `/users/{id}` | — | One user |
 | `POST` | `/users` | `{ "email": "ana@example.com", "name": "Ana", "temporaryPassword": "..." }` | Create a user → `201` with the user (never the password) |
 | `PUT` | `/users/{id}` | `{ "email": "ana@example.com", "name": "Ana", "version": 3 }` | Change the email and name; returns the user |
@@ -340,7 +397,7 @@ The admin approves new users by granting them access to an application. Base pat
 | `PUT` | `/users/{id}/password` | `{ "temporaryPassword": "...", "version": 3 }` | Reset the password; returns the user (never the password) |
 | `POST` | `/users/{id}/access` | `{ "applicationCode": "mybudget", "roles": ["USER"] }` | Grant access → `201` with the grant |
 | `PUT` | `/users/{id}/access/{applicationCode}` | `{ "roles": ["USER", "OWNER"], "version": 0 }` | Replace the roles; returns the grant |
-| `DELETE` | `/users/{id}/access/{applicationCode}` | — | Revoke → `204` |
+| `DELETE` | `/users/{id}/access/{applicationCode}` | — | Revoke → `204` (see *Revoking*) |
 
 A user (a page is `{ "content": [...], "page": { "size", "number", "totalElements", "totalPages" } }`):
 
@@ -365,6 +422,10 @@ A user (a page is `{ "content": [...], "page": { "size", "number", "totalElement
   Surrounding spaces and duplicates are removed; the order is kept.
 - **Rules:** an admin can't deactivate themselves (`user.selfDeactivation`); the last active
   admin can't lose `ADMIN` on `gatekeeper` (`access.lastAdmin`): grant it to someone else first.
+- **Revoking** deletes the grant. In an application with a `defaultRole` it stays with `roles: []`:
+  the user has no access and doesn't get it back alone. Give it back with `PUT` (not `POST`, which
+  answers `access.exists`). These users don't appear in `hasAccess=false`.
+- **Giving roles by hand** closes the user's requests for those roles (`APPROVED`).
 - **When it applies:** deactivating a user, revoking access or changing roles applies to the
   user's next token (login or refresh), at most 10 minutes later. A deactivated user can't log
   in; their id stays valid in the apps' data.
@@ -387,6 +448,7 @@ clients by their `clientId`. Base path `/api/v1/applications`.
 | `GET` | `/applications/{code}` | — | One application |
 | `POST` | `/applications` | `{ "code": "mybudget", "name": "My Budget" }` | Create → `201` |
 | `PUT` | `/applications/{code}` | `{ "name": "My Budget", "version": 0 }` | Rename (the code never changes) |
+| `PUT` | `/applications/{code}/roles` | `{ "defaultRole": "PLAYER", "automaticAccess": false, "requestableRoles": ["ORGANIZER"], "version": 1 }` | Replace how users get roles |
 | `PATCH` | `/applications/{code}/active` | `{ "active": false, "version": 1 }` | Close / reopen (soft delete) |
 | `GET` | `/applications/{code}/clients` | — | The application's clients: a plain array, sorted by `clientId` |
 | `GET` | `/applications/{code}/clients/{clientId}` | — | One client |
@@ -401,11 +463,15 @@ clients by their `clientId`. Base path `/api/v1/applications`.
   "scopes": ["openid", "profile", "email"] }
 ```
 
-An application: `code`, `name`, `active`, `version`, `createdAt`, `updatedAt`, `updatedBy`. A
+An application: `code`, `name`, `active`, `defaultRole` (or `null`), `automaticAccess`,
+`requestableRoles`, `version`, `createdAt`, `updatedAt`, `updatedBy`. A
 client: the fields above (lists sorted) plus `application: { code, name }` and `createdAt`.
 
 - **Application `code`:** 2–50 characters, lower case letters, digits and `-`, starting with a
   letter. Fixed after creation. The `gatekeeper` application can't be closed.
+- **Roles of the application** (see *How users get roles*): `defaultRole` up to 50 characters, `null` or
+  blank for none; `automaticAccess` needs a `defaultRole`; `requestableRoles` 0–20 names, each 1–50
+  characters, `[]` for none. They have their own request, so renaming never changes them.
 - **`clientId`:** 2–100 characters, lower case letters, digits and `-`. Fixed after creation.
 - **Redirect URIs:** 1–5 (post-logout: 0–5), up to 190 characters each, absolute, without
   `#fragment` or commas; `https`, `http` only for `localhost` / `127.0.0.1` / `[::1]`, or a
@@ -420,6 +486,30 @@ client: the fields above (lists sorted) plus `application: { code, name }` and `
 - **Bootstrap:** every installation starts with the `postman` client of the `gatekeeper`
   application (from `sql/script.sql`), so the admin API can be used from Postman. It can be
   deleted like any client once it is no longer needed.
+
+## Admin API — role requests
+
+For the admin UI; every endpoint needs `ADMIN`. The roles users ask for, and the default role of the
+users who wait because the access isn't automatic (see *How users get roles*).
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| `GET` | `/role-requests` | — | Page of requests. Filters: `status` (`PENDING`, `APPROVED`, `REJECTED`), `application` (its code). Default sort `status`, `createdAt`: the ones waiting first, the oldest first |
+| `PATCH` | `/role-requests/{id}/approved` | `{ "approved": true, "version": 0 }` | Approve (`true`) or reject (`false`); returns the request |
+
+```json
+{ "id": 12, "user": { "id": "3f1c2a9e-...", "email": "ana@example.com", "name": "Ana" },
+  "application": { "code": "tetrapod", "name": "Tetrapod" }, "role": "ORGANIZER",
+  "reason": "I run the shop's tournaments", "status": "PENDING",
+  "version": 0, "createdAt": "...", "updatedAt": "...", "updatedBy": "<user id or system>" }
+```
+
+- **`reason`** is the user's own text, or `null`. Show it as plain text, never as HTML.
+- **A rejected request can be approved later;** an approved one is final (`roleRequest.approved`): change
+  the user's roles instead.
+- **A user whose access was removed** can't be approved (`roleRequest.accessRemoved`): give the access
+  back first.
+- **How many wait:** `page.totalElements` of `GET /role-requests?status=PENDING&size=1`.
 
 ## Error codes and translation
 
@@ -469,6 +559,11 @@ and its limits, to show next to the field:
 | `application.codeTaken` | 422 | `code` | An application with that code already exists |
 | `application.gatekeeperRequired` | 422 | — | The `gatekeeper` application can't be closed |
 | `application.inactive` | 422 | `applicationCode` | The application is closed: no new clients |
+| `application.gatekeeperRoles` | 422 | — | The `gatekeeper` application can't have a default role or roles to ask for |
+| `application.defaultRoleRequired` | 422 | — | Automatic access needs a default role |
+| `roleRequest.notFound` | 404 | `id` | Unknown role request |
+| `roleRequest.approved` | 422 | — | The request is already approved; change the user's roles instead |
+| `roleRequest.accessRemoved` | 422 | `applicationCode` | The user's access to that application was removed; give it back first |
 | `client.notFound` | 404 | `id` (the client id) | Unknown client, or not one of that application's |
 | `client.clientIdTaken` | 422 | `clientId` | A client with that id already exists |
 | `client.invalidRedirectUri` | 422 | `uri` | The redirect URI breaks the rules (see the admin API) |

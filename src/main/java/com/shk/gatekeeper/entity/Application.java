@@ -1,7 +1,11 @@
 package com.shk.gatekeeper.entity;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedBy;
 import org.springframework.data.annotation.LastModifiedDate;
@@ -36,6 +40,17 @@ public class Application {
 	private String name;
 
 	private boolean active = true;
+
+	/** The role of a new user who logs in to the application; {@code null}: an admin grants every access. */
+	private String defaultRole;
+
+	/** Whether a new user gets the default role at once, or waits for an admin. */
+	private boolean automaticAccess;
+
+	/** The roles users may ask for. Always replaced whole. */
+	@JdbcTypeCode(SqlTypes.ARRAY)
+	@Column(columnDefinition = "text[]")
+	private List<String> requestableRoles = new ArrayList<>();
 
 	@Version
 	private long version;
@@ -76,6 +91,30 @@ public class Application {
 
 	public void setActive(boolean active) {
 		this.active = active;
+	}
+
+	public String getDefaultRole() {
+		return defaultRole;
+	}
+
+	public void setDefaultRole(String defaultRole) {
+		this.defaultRole = defaultRole;
+	}
+
+	public boolean isAutomaticAccess() {
+		return automaticAccess;
+	}
+
+	public void setAutomaticAccess(boolean automaticAccess) {
+		this.automaticAccess = automaticAccess;
+	}
+
+	public List<String> getRequestableRoles() {
+		return requestableRoles;
+	}
+
+	public void setRequestableRoles(List<String> requestableRoles) {
+		this.requestableRoles = requestableRoles;
 	}
 
 	public long getVersion() {

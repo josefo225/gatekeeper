@@ -28,6 +28,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import com.shk.gatekeeper.config.CurrentUser;
 import com.shk.gatekeeper.dto.request.ApplicationActiveRequest;
 import com.shk.gatekeeper.dto.request.ApplicationCreateRequest;
+import com.shk.gatekeeper.dto.request.ApplicationRolesRequest;
 import com.shk.gatekeeper.dto.request.ApplicationUpdateRequest;
 import com.shk.gatekeeper.dto.response.ApplicationResponse;
 import com.shk.gatekeeper.entity.Application;
@@ -51,7 +52,8 @@ class ApplicationServiceTest {
 	@InjectMocks
 	private ApplicationService service;
 
-	private final ApplicationResponse response = new ApplicationResponse("mybudget", "My Budget", true, 0, null, null, null);
+	private final ApplicationResponse response = new ApplicationResponse("mybudget", "My Budget", true, null, false,
+			List.of(), 0, null, null, null);
 
 	@BeforeEach
 	void actingAdmin() {
@@ -171,6 +173,61 @@ class ApplicationServiceTest {
 				.isInstanceOf(BusinessRuleException.class)
 				.hasFieldOrPropertyWithValue("code", "application.gatekeeperRequired");
 		assertThat(gatekeeper.isActive()).isTrue();
+		verify(applicationRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void updateRolesReplacesTheThreeSettings() {
+		Application application = application("tetrapod", true, 3);
+		when(applicationRepository.findByCode("tetrapod")).thenReturn(Optional.of(application));
+
+		service.updateRoles("tetrapod", new ApplicationRolesRequest("PLAYER", true, List.of(" ORGANIZER ", "ORGANIZER"), 3L));
+
+		assertThat(application.getDefaultRole()).isEqualTo("PLAYER");
+		assertThat(application.isAutomaticAccess()).isTrue();
+		assertThat(application.getRequestableRoles()).containsExactly("ORGANIZER");
+		verify(applicationRepository).saveAndFlush(application);
+
+		service.updateRoles("tetrapod", new ApplicationRolesRequest(null, false, List.of(), 3L));
+
+		assertThat(application.getDefaultRole()).isNull();
+		assertThat(application.isAutomaticAccess()).isFalse();
+		assertThat(application.getRequestableRoles()).isEmpty();
+	}
+
+	@Test
+	void gatekeeperNeverGetsAutomaticOrRequestableRoles() {
+		Application gatekeeper = application("gatekeeper", true, 0);
+		when(applicationRepository.findByCode("gatekeeper")).thenReturn(Optional.of(gatekeeper));
+
+		for (ApplicationRolesRequest request : List.of(new ApplicationRolesRequest("ADMIN", true, List.of(), 0L),
+				new ApplicationRolesRequest("ADMIN", false, List.of(), 0L),
+				new ApplicationRolesRequest(null, false, List.of("ADMIN"), 0L))) {
+			assertThatThrownBy(() -> service.updateRoles("gatekeeper", request))
+					.isInstanceOf(BusinessRuleException.class)
+					.hasFieldOrPropertyWithValue("code", "application.gatekeeperRoles");
+		}
+		assertThat(gatekeeper.getDefaultRole()).isNull();
+		assertThat(gatekeeper.getRequestableRoles()).isEmpty();
+		verify(applicationRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void automaticAccessNeedsADefaultRole() {
+		when(applicationRepository.findByCode("tetrapod")).thenReturn(Optional.of(application("tetrapod", true, 0)));
+
+		assertThatThrownBy(() -> service.updateRoles("tetrapod", new ApplicationRolesRequest("  ", true, List.of(), 0L)))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasFieldOrPropertyWithValue("code", "application.defaultRoleRequired");
+		verify(applicationRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void updateRolesWithAStaleVersionIs409AndSavesNothing() {
+		when(applicationRepository.findByCode("tetrapod")).thenReturn(Optional.of(application("tetrapod", true, 3)));
+
+		assertThatThrownBy(() -> service.updateRoles("tetrapod", new ApplicationRolesRequest("PLAYER", true, List.of(), 2L)))
+				.isInstanceOf(ObjectOptimisticLockingFailureException.class);
 		verify(applicationRepository, never()).saveAndFlush(any());
 	}
 

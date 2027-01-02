@@ -26,6 +26,8 @@ Java 25, Spring Boot 4, Gradle, PostgreSQL.
   logins are designed to take the same time.
 - **Standard security:** Spring Security and Spring Authorization Server, with no custom
   cryptography.
+- **Each app chooses its door:** new users wait for an administrator, or enter at once with a
+  default role. They can also ask for more roles, which an administrator approves.
 - **Admin API:** users, access, applications and clients, only for administrators.
 
 ![gatekeeper's login page](docs/login.png)
@@ -63,7 +65,7 @@ The container runs the same `local` profile as `bootRun`, on the same URLs below
 The `local` profile (`application-local.properties`, set by `bootRun`) generates a signing key
 at each start (tokens don't survive a restart), points to the Docker database, allows the
 origins `http://localhost:5173` (mybudget's Vite dev server), `http://localhost:5174` (the
-admin UI's) and `http://localhost:5175` (myhealth's), enables Swagger UI and DEBUG logs
+admin UI's), `http://localhost:5175` (myhealth's) and `http://localhost:5176` (tetrapod's), enables Swagger UI and DEBUG logs
 (SQL without values). Never use it outside a developer's machine.
 
 **Initial data** (from `sql/script.sql`): the first admin `admin@gatekeeper.local`, whose
@@ -162,16 +164,17 @@ is missing or the two don't match.
 - The **management port `8091` is never public** (health, metrics): only the monitoring
   system reaches it.
 - **Limit login attempts per IP** at the proxy (gatekeeper has no lockout, which would let
-  anyone lock the admin out): `POST /login` and `POST /signup`, about 10 a minute with a
-  small burst, answering `429`; only `POST`, so the pages themselves still load. With nginx,
-  for example (an empty key is not limited):
+  anyone lock the admin out): `POST /login` and `POST /signup`, about 60 a minute with a burst
+  of 40, answering `429`; only `POST`, so the pages themselves still load. Not lower: people on
+  the same Wi-Fi share one IP, and at a tournament (tetrapod) many players sign up at the same
+  time, with two requests each. With nginx, for example (an empty key is not limited):
 
   ```nginx
   map $request_method $login_key { POST $binary_remote_addr; default ""; }
-  limit_req_zone $login_key zone=login:10m rate=10r/m;
+  limit_req_zone $login_key zone=login:10m rate=60r/m;
   limit_req_status 429;
   # in "location = /login" and "location = /signup":
-  limit_req zone=login burst=5 nodelay;
+  limit_req zone=login burst=40 nodelay;
   ```
 
 - The database is reachable only from gatekeeper.
@@ -187,6 +190,9 @@ is missing or the two don't match.
    `mybudget-web` client (redirect `https://<mybudget web>/callback`, post-logout
    `https://<mybudget web>/`), that origin in `GATEKEEPER_CORS_ALLOWEDORIGINS`, and the users'
    `USER` grants. mybudget's backend sets gatekeeper's issuer URL as its `issuer-uri`.
+   For tetrapod, also its roles (`PUT /applications/tetrapod/roles`, INTEGRATION.md, *How users
+   get roles*): with `automaticAccess: false` every new player waits for an admin; it can be
+   turned on and off at any time.
 4. The `postman` client (callback `https://oauth.pstmn.io/v1/callback`) stays for the admin's
    own use until the Admin UI replaces it; delete it through the admin API when it is no
    longer needed.

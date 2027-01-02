@@ -3,8 +3,10 @@ package com.shk.gatekeeper.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -31,12 +33,15 @@ import com.shk.gatekeeper.dto.request.UserAccessCreateRequest;
 import com.shk.gatekeeper.dto.request.UserAccessUpdateRequest;
 import com.shk.gatekeeper.dto.response.UserAccessResponse;
 import com.shk.gatekeeper.entity.Application;
+import com.shk.gatekeeper.entity.RoleRequest;
+import com.shk.gatekeeper.entity.RoleRequestStatus;
 import com.shk.gatekeeper.entity.User;
 import com.shk.gatekeeper.entity.UserAccess;
 import com.shk.gatekeeper.exception.BusinessRuleException;
 import com.shk.gatekeeper.exception.ResourceNotFoundException;
 import com.shk.gatekeeper.mapper.UserMapper;
 import com.shk.gatekeeper.repository.ApplicationRepository;
+import com.shk.gatekeeper.repository.RoleRequestRepository;
 import com.shk.gatekeeper.repository.UserAccessRepository;
 import com.shk.gatekeeper.repository.UserRepository;
 import com.shk.gatekeeper.service.AccessService.ClientAccess;
@@ -52,6 +57,9 @@ class AccessServiceTest {
 
 	@Mock
 	private UserAccessRepository userAccessRepository;
+
+	@Mock
+	private RoleRequestRepository roleRequestRepository;
 
 	@Mock
 	private UserRepository userRepository;
@@ -145,7 +153,220 @@ class AccessServiceTest {
 				.isEqualTo("invalid_client");
 	}
 
+	@Test
+	void aGrantWithoutRolesIsNoAccess() {
+		when(applicationRepository.findByRegisteredClientId(CLIENT)).thenReturn(Optional.of(tetrapod(true)));
+		when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user(true)));
+		when(userAccessRepository.findByUserIdAndApplicationId(USER_ID, 9L)).thenReturn(Optional.of(grant()));
+
+		assertThat(service.findAccess(USER_ID, CLIENT)).isEmpty();
+	}
+
+	@Test
+	void checkingTheAccessForATokenNeverGivesIt() {
+		when(applicationRepository.findByRegisteredClientId(CLIENT)).thenReturn(Optional.of(tetrapod(true)));
+		when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user(true)));
+		when(userAccessRepository.findByUserIdAndApplicationId(USER_ID, 9L)).thenReturn(Optional.empty());
+
+		assertThat(service.findAccess(USER_ID, CLIENT)).isEmpty();
+		verify(userAccessRepository, never()).insertIfMissing(any(), any(), any());
+		verifyNoInteractions(roleRequestRepository);
+	}
+
+	// --- Logging in to an application ---
+
+	@Test
+	void withAutomaticAccessANewUserGetsTheDefaultRole() {
+		// 0: another tab of the same user gave it a moment before; they enter in both.
+		for (int created : new int[] { 1, 0 }) {
+			entersFor(tetrapod(true), created);
+
+			assertThat(service.enter(USER_ID, CLIENT)).isTrue();
+		}
+		verify(userAccessRepository, times(2)).insertIfMissing(USER_ID, 9L, "PLAYER");
+		verify(roleRequestRepository, never()).insertIfMissing(any(), any(), any(), any(), anyBoolean());
+	}
+
+	@Test
+	void withoutAutomaticAccessANewUserWaitsWithARequestForTheDefaultRole() {
+		logsInTo(tetrapod(false), null);
+
+		assertThat(service.enter(USER_ID, CLIENT)).isFalse();
+		verify(roleRequestRepository).insertIfMissing(USER_ID, 9L, "PLAYER", null, true);
+		verify(userAccessRepository, never()).insertIfMissing(any(), any(), any());
+	}
+
+	@Test
+	void withoutADefaultRoleANewUserWaitsAndNothingIsCreated() {
+		logsInTo(mybudget(), null);
+
+		assertThat(service.enter(USER_ID, CLIENT)).isFalse();
+		verifyNoInteractions(roleRequestRepository);
+		verify(userAccessRepository, never()).insertIfMissing(any(), any(), any());
+	}
+
+	@Test
+	void aUserWithAGrantEntersAndKeepsTheirRoles() {
+		UserAccess access = grant("ORGANIZER");
+		logsInTo(tetrapod(true), access);
+
+		assertThat(service.enter(USER_ID, CLIENT)).isTrue();
+		assertThat(access.getRoles()).containsExactly("ORGANIZER");
+		verify(userAccessRepository, never()).insertIfMissing(any(), any(), any());
+	}
+
+	@Test
+	void aUserWhoseAccessWasRemovedStaysOutWithTheSwitchOnOrOff() {
+		for (boolean automatic : new boolean[] { true, false }) {
+			logsInTo(tetrapod(automatic), grant());
+
+			assertThat(service.enter(USER_ID, CLIENT)).isFalse();
+		}
+		verify(userAccessRepository, never()).insertIfMissing(any(), any(), any());
+		verifyNoInteractions(roleRequestRepository);
+	}
+
+	@Test
+	void aUserAnAdminAlreadyAnsweredStaysOutAlsoAfterTheSettingsChange() {
+		// The default role when the admin rejected them; now users can ask for it.
+		RoleRequest rejectedBefore = request("MEMBER", RoleRequestStatus.REJECTED);
+		rejectedBefore.setToEnter(true);
+		for (boolean automatic : new boolean[] { true, false }) {
+			// Approved and with no grant: the access was removed later.
+			for (RoleRequest answered : List.of(request("PLAYER", RoleRequestStatus.REJECTED), rejectedBefore,
+					request("PLAYER", RoleRequestStatus.APPROVED), request("ORGANIZER", RoleRequestStatus.APPROVED))) {
+				Application tetrapod = tetrapod(automatic);
+				tetrapod.setRequestableRoles(List.of("ORGANIZER", "MEMBER"));
+				logsInTo(tetrapod, null);
+				when(roleRequestRepository.findByUserIdAndApplicationId(USER_ID, 9L)).thenReturn(List.of(answered));
+
+				assertThat(service.enter(USER_ID, CLIENT)).isFalse();
+			}
+		}
+		verify(userAccessRepository, never()).insertIfMissing(any(), any(), any());
+		verify(roleRequestRepository, never()).insertIfMissing(any(), any(), any(), any(), anyBoolean());
+	}
+
+	@Test
+	void aUserRejectedOnlyAsAnOrganizerCanStillEnterAsAPlayerAlsoIfNobodyCanAskForItNow() {
+		when(roleRequestRepository.findByUserIdAndApplicationId(USER_ID, 9L))
+				.thenReturn(List.of(request("ORGANIZER", RoleRequestStatus.REJECTED)));
+
+		entersFor(tetrapod(true), 1);
+		assertThat(service.enter(USER_ID, CLIENT)).isTrue();
+
+		Application tetrapod = tetrapod(false);
+		tetrapod.setRequestableRoles(List.of());
+		logsInTo(tetrapod, null);
+		assertThat(service.enter(USER_ID, CLIENT)).isFalse();
+		verify(roleRequestRepository).insertIfMissing(USER_ID, 9L, "PLAYER", null, true);
+	}
+
+	@Test
+	void aWaitingUserEntersWhenTheSwitchIsTurnedOnAndTheirRequestCloses() {
+		RoleRequest waiting = request("PLAYER", RoleRequestStatus.PENDING);
+		RoleRequest organizer = request("ORGANIZER", RoleRequestStatus.PENDING);
+		entersFor(tetrapod(true), 1);
+		when(roleRequestRepository.findByUserIdAndApplicationId(USER_ID, 9L)).thenReturn(List.of(waiting, organizer));
+
+		assertThat(service.enter(USER_ID, CLIENT)).isTrue();
+		assertThat(waiting.getStatus()).isEqualTo(RoleRequestStatus.APPROVED);
+		assertThat(organizer.getStatus()).isEqualTo(RoleRequestStatus.PENDING);
+	}
+
+	@Test
+	void anInactiveUserOrOneWithATemporaryPasswordNeverEnters() {
+		User temporary = user(true);
+		temporary.setPasswordChangeRequired(true);
+		for (User user : List.of(user(false), temporary)) {
+			when(applicationRepository.findByRegisteredClientId(CLIENT)).thenReturn(Optional.of(tetrapod(true)));
+			when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+
+			assertThat(service.enter(USER_ID, CLIENT)).isFalse();
+		}
+		verifyNoInteractions(userAccessRepository, roleRequestRepository);
+	}
+
+	@Test
+	void nobodyEntersAClosedApplication() {
+		Application closed = tetrapod(true);
+		closed.setActive(false);
+		when(applicationRepository.findByRegisteredClientId(CLIENT)).thenReturn(Optional.of(closed));
+
+		assertThatThrownBy(() -> service.enter(USER_ID, CLIENT)).isInstanceOf(OAuth2AuthenticationException.class);
+		verifyNoInteractions(userAccessRepository, roleRequestRepository);
+	}
+
+	// --- A role an admin approved ---
+
+	@Test
+	void anApprovedRoleIsAddedToTheOnesTheUserHad() {
+		UserAccess access = grant("PLAYER", "JUDGE");
+		when(userAccessRepository.findByUserIdAndApplicationId(USER_ID, 9L)).thenReturn(Optional.of(access));
+
+		service.addRole(user(true), tetrapod(false), "ORGANIZER");
+		service.addRole(user(true), tetrapod(false), "ORGANIZER");
+
+		assertThat(access.getRoles()).containsExactly("PLAYER", "JUDGE", "ORGANIZER");
+	}
+
+	@Test
+	void anApprovedRoleGivesANewUserTheAccessWithTheDefaultRoleToo() {
+		RoleRequest player = request("PLAYER", RoleRequestStatus.PENDING);
+		when(userAccessRepository.findByUserIdAndApplicationId(USER_ID, 9L)).thenReturn(Optional.empty());
+		when(roleRequestRepository.findByUserIdAndApplicationId(USER_ID, 9L)).thenReturn(List.of(player));
+
+		service.addRole(user(true), tetrapod(false), "ORGANIZER");
+
+		ArgumentCaptor<UserAccess> saved = ArgumentCaptor.forClass(UserAccess.class);
+		verify(userAccessRepository).saveAndFlush(saved.capture());
+		assertThat(saved.getValue().getUser().getId()).isEqualTo(USER_ID);
+		assertThat(saved.getValue().getRoles()).containsExactly("PLAYER", "ORGANIZER");
+		assertThat(player.getStatus()).isEqualTo(RoleRequestStatus.APPROVED);
+	}
+
+	@Test
+	void anApprovedRoleNeverGivesBackAnAccessThatWasRemoved() {
+		UserAccess removed = grant();
+		when(userAccessRepository.findByUserIdAndApplicationId(USER_ID, 9L)).thenReturn(Optional.of(removed));
+
+		assertThatThrownBy(() -> service.addRole(user(true), tetrapod(false), "ORGANIZER"))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasFieldOrPropertyWithValue("code", "roleRequest.accessRemoved")
+				.hasFieldOrPropertyWithValue("args", Map.of("applicationCode", "tetrapod"));
+		assertThat(removed.getRoles()).isEmpty();
+		verify(userAccessRepository, never()).saveAndFlush(any());
+	}
+
 	// --- Admin API: grants ---
+
+	@Test
+	void givingRolesByHandClosesTheirRequests() {
+		RoleRequest player = request("PLAYER", RoleRequestStatus.PENDING);
+		RoleRequest organizer = request("ORGANIZER", RoleRequestStatus.REJECTED);
+		when(roleRequestRepository.findByUserIdAndApplicationId(USER_ID, 9L)).thenReturn(List.of(player, organizer));
+		when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user(true)));
+		when(applicationRepository.findByCode("tetrapod")).thenReturn(Optional.of(tetrapod(false)));
+
+		service.grant(USER_ID, new UserAccessCreateRequest("tetrapod", List.of("PLAYER")));
+		assertThat(player.getStatus()).isEqualTo(RoleRequestStatus.APPROVED);
+		assertThat(organizer.getStatus()).isEqualTo(RoleRequestStatus.REJECTED);
+
+		existingGrant(tetrapod(false), "PLAYER");
+		service.changeRoles(USER_ID, "tetrapod", new UserAccessUpdateRequest(List.of("PLAYER", "ORGANIZER"), 3L));
+		assertThat(organizer.getStatus()).isEqualTo(RoleRequestStatus.APPROVED);
+	}
+
+	@Test
+	void revokeInAnApplicationWithADefaultRoleKeepsTheGrantWithoutRoles() {
+		UserAccess access = existingGrant(tetrapod(false), "PLAYER", "ORGANIZER");
+
+		service.revoke(USER_ID, "tetrapod");
+
+		assertThat(access.getRoles()).isEmpty();
+		verify(userAccessRepository).saveAndFlush(access);
+		verify(userAccessRepository, never()).delete(any());
+	}
 
 	@Test
 	void grantSavesTheGrantWithoutDuplicateOrPaddedRoles() {
@@ -284,6 +505,39 @@ class AccessServiceTest {
 		when(applicationRepository.findByCode(application.getCode())).thenReturn(Optional.of(application));
 		when(userAccessRepository.findByUserIdAndApplicationId(USER_ID, application.getId())).thenReturn(Optional.of(access));
 		return access;
+	}
+
+	/** An active user logs in to an application, with this grant ({@code null}: none). */
+	private void logsInTo(Application application, UserAccess access) {
+		when(applicationRepository.findByRegisteredClientId(CLIENT)).thenReturn(Optional.of(application));
+		when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user(true)));
+		when(userAccessRepository.findByUserIdAndApplicationId(USER_ID, application.getId())).thenReturn(Optional.ofNullable(access));
+	}
+
+	/** The same with no grant, which the automatic access creates ({@code created} is 0 if another tab did). */
+	private void entersFor(Application application, int created) {
+		logsInTo(application, null);
+		when(userAccessRepository.findByUserIdAndApplicationId(USER_ID, application.getId()))
+				.thenReturn(Optional.empty())
+				.thenReturn(Optional.of(grant("PLAYER")));
+		when(userAccessRepository.insertIfMissing(USER_ID, application.getId(), "PLAYER")).thenReturn(created);
+	}
+
+	private static RoleRequest request(String role, RoleRequestStatus status) {
+		RoleRequest request = new RoleRequest();
+		request.setRole(role);
+		request.setStatus(status);
+		return request;
+	}
+
+	private static Application tetrapod(boolean automaticAccess) {
+		Application application = new Application();
+		ReflectionTestUtils.setField(application, "id", 9L);
+		application.setCode("tetrapod");
+		application.setDefaultRole("PLAYER");
+		application.setAutomaticAccess(automaticAccess);
+		application.setRequestableRoles(List.of("ORGANIZER"));
+		return application;
 	}
 
 	private static UserAccessResponse response() {

@@ -27,9 +27,10 @@ export function sql(statement) {
 /** Every test user's email ends with this, so they can always be found and deleted. */
 export const TEST_EMAIL_SUFFIX = 'e2e@example.com';
 
-/** Deletes the test users and everything that points to them (grants, authorizations). */
+/** Deletes the test users and everything that points to them (role requests, grants, authorizations). */
 export function deleteTestUsers() {
 	const users = `select id from gatekeeper.user_account where email like '%${TEST_EMAIL_SUFFIX}'`;
+	sql(`delete from gatekeeper.role_request where user_id in (${users})`);
 	sql(`delete from gatekeeper.user_access where user_id in (${users})`);
 	sql(`delete from gatekeeper.oauth2_authorization where principal_name in (select id::text from (${users}) u)`);
 	sql(`delete from gatekeeper.user_account where email like '%${TEST_EMAIL_SUFFIX}'`);

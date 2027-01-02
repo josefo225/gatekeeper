@@ -35,6 +35,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.shk.gatekeeper.dto.request.ApplicationActiveRequest;
 import com.shk.gatekeeper.dto.request.ApplicationCreateRequest;
+import com.shk.gatekeeper.dto.request.ApplicationRolesRequest;
 import com.shk.gatekeeper.dto.request.ApplicationUpdateRequest;
 import com.shk.gatekeeper.dto.response.ApplicationResponse;
 import com.shk.gatekeeper.exception.BusinessRuleException;
@@ -143,6 +144,30 @@ class ApplicationControllerTest {
 	}
 
 	@Test
+	void updateRolesReturnsTheApplicationWithItsRoles() throws Exception {
+		when(applicationService.updateRoles("mybudget", new ApplicationRolesRequest("USER", false, List.of("OWNER"), 1L)))
+				.thenReturn(application());
+
+		mockMvc.perform(put("/api/v1/applications/mybudget/roles").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"defaultRole\": \"USER\", \"automaticAccess\": false, \"requestableRoles\": [\"OWNER\"], \"version\": 1}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.defaultRole").value("USER"))
+				.andExpect(jsonPath("$.automaticAccess").value(false))
+				.andExpect(jsonPath("$.requestableRoles[0]").value("OWNER"));
+	}
+
+	@Test
+	void updateRolesWithoutTheSwitchTheListOrTheVersionIs400() throws Exception {
+		mockMvc.perform(put("/api/v1/applications/mybudget/roles").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"defaultRole\": \"USER\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.automaticAccess.code").value("NotNull"))
+				.andExpect(jsonPath("$.errors.requestableRoles.code").value("NotNull"))
+				.andExpect(jsonPath("$.errors.version.code").value("NotNull"));
+		verify(applicationService, never()).updateRoles(any(), any());
+	}
+
+	@Test
 	void setActiveWithoutVersionIs400() throws Exception {
 		mockMvc.perform(patch("/api/v1/applications/mybudget/active").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"active\": false}"))
@@ -156,6 +181,6 @@ class ApplicationControllerTest {
 	}
 
 	private static ApplicationResponse application() {
-		return new ApplicationResponse("mybudget", "My Budget", true, 1, NOW, NOW, "system");
+		return new ApplicationResponse("mybudget", "My Budget", true, "USER", false, List.of("OWNER"), 1, NOW, NOW, "system");
 	}
 }

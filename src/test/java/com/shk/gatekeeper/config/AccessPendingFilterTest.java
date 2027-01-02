@@ -5,9 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -30,7 +28,6 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 
 import com.shk.gatekeeper.service.AccessService;
-import com.shk.gatekeeper.service.AccessService.ClientAccess;
 
 @ExtendWith(MockitoExtension.class)
 class AccessPendingFilterTest {
@@ -60,8 +57,7 @@ class AccessPendingFilterTest {
 	void aUserWithAccessGoesOnToTheAuthorizationEndpoint() throws Exception {
 		logIn(USER_ID.toString());
 		when(registeredClientRepository.findByClientId("mybudget-web")).thenReturn(CLIENT);
-		when(accessService.findAccess(USER_ID, "client-internal-id"))
-				.thenReturn(Optional.of(new ClientAccess("mybudget", new ArrayList<>(List.of("USER")))));
+		when(accessService.enter(USER_ID, "client-internal-id")).thenReturn(true);
 
 		filter().doFilter(authorize("mybudget-web"), response, chain);
 
@@ -72,7 +68,7 @@ class AccessPendingFilterTest {
 	void aUserWithoutAccessGoesToTheWaitingPageAndGetsNoCode() throws Exception {
 		logIn(USER_ID.toString());
 		when(registeredClientRepository.findByClientId("mybudget-web")).thenReturn(CLIENT);
-		when(accessService.findAccess(USER_ID, "client-internal-id")).thenReturn(Optional.empty());
+		when(accessService.enter(USER_ID, "client-internal-id")).thenReturn(false);
 
 		filter().doFilter(authorize("mybudget-web"), response, chain);
 
@@ -106,7 +102,7 @@ class AccessPendingFilterTest {
 	void aClientWithoutAnApplicationIsLeftToTheTokenEndpoint() throws Exception {
 		logIn(USER_ID.toString());
 		when(registeredClientRepository.findByClientId("mybudget-web")).thenReturn(CLIENT);
-		when(accessService.findAccess(any(), any())).thenThrow(new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_CLIENT));
+		when(accessService.enter(any(), any())).thenThrow(new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_CLIENT));
 
 		filter().doFilter(authorize("mybudget-web"), response, chain);
 

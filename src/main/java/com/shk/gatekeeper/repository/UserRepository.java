@@ -27,7 +27,8 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
 	/**
 	 * Users matching every given filter (a {@code null} filter is ignored). {@code name} and
 	 * {@code email} match part of the value, ignoring case and accents; {@code hasAccess} is
-	 * whether the user has a grant for any application ({@code false}: waiting for access).
+	 * whether the user has a grant for any application ({@code false}: waiting for access;
+	 * {@code true} includes the users whose access was removed but whose grant stays without roles).
 	 * Their grants are loaded in batches when read (no N+1).
 	 */
 	default Page<User> search(String name, String email, Boolean active, Boolean hasAccess, Pageable pageable) {

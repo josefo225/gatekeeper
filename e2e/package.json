@@ -10,7 +10,8 @@
     "passwords": "node passwords.mjs",
     "refresh": "node refresh.mjs",
     "login-protection": "node login-protection.mjs",
-    "all": "node block-check.mjs && node pages.mjs && node flow.mjs && node passwords.mjs && node refresh.mjs && node login-protection.mjs"
+    "role-requests": "node role-requests.mjs",
+    "all": "node block-check.mjs && node pages.mjs && node flow.mjs && node passwords.mjs && node refresh.mjs && node login-protection.mjs && node role-requests.mjs"
   },
   "dependencies": {
     "playwright": "1.66.0"
