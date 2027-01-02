@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Ask for a role · gatekeeper</title>
+	<link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+	<link rel="stylesheet" th:href="@{/css/gatekeeper.css}">
+</head>
+<body>
+<header class="brand"><svg class="icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path class="duo" d="M4.5 21V10.5a7.5 7.5 0 0 1 15 0V21z"/><path d="M4.5 21V10.5a7.5 7.5 0 0 1 15 0V21"/><path d="M3 21h18M9.5 21v-8M14.5 21v-8M9.5 13h5"/></svg><span>gatekeeper</span></header>
+<main class="card">
+	<h1>Ask for a role</h1>
+
+	<!-- Not in the application's list, an unknown or closed application, or a broken link. -->
+	<p th:if="${offer == null}">This role can't be requested. Go back to your app and open the link again.</p>
+
+	<th:block th:if="${offer != null}">
+		<p><strong th:text="${offer.applicationName()}">Application</strong> · <span th:text="${roleRequestForm.role()}">ROLE</span></p>
+
+		<!-- th:action adds the CSRF token. -->
+		<form th:if="${offer.state().name() == 'AVAILABLE'}" th:action="@{/request-role}" th:object="${roleRequestForm}"
+			method="post" novalidate>
+			<input type="hidden" name="application" th:value="*{application}">
+			<input type="hidden" name="role" th:value="*{role}">
+
+			<label for="reason">Why do you need it? (optional)</label>
+			<textarea id="reason" name="reason" rows="4" maxlength="300" th:text="*{reason}"></textarea>
+			<p class="field-error" th:if="${#fields.hasErrors('reason')}" th:errors="*{reason}">Error</p>
+
+			<button type="submit">Send request</button>
+		</form>
+
+		<!-- The same text for a waiting and a rejected request (the owner's choice). -->
+		<th:block th:if="${offer.state().name() == 'REQUESTED'}">
+			<p>You already asked for this role. An administrator has to approve it.</p>
+			<p>You can close this page and go back to your app.</p>
+		</th:block>
+
+		<th:block th:if="${offer.state().name() == 'GRANTED'}">
+			<p>You have this role. If your app doesn't show it yet, log in to the app again.</p>
+			<p>You can close this page and go back to your app.</p>
+		</th:block>
+	</th:block>
+
+	<!-- Spring Security's default logout (POST /logout with the CSRF token). -->
+	<form th:action="@{/logout}" method="post" class="footer">
+		<button type="submit" class="link">Log out</button>
+	</form>
+</main>
+</body>
+</html>

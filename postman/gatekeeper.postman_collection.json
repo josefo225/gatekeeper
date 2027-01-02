@@ -28,6 +28,7 @@
     { "key": "userId", "value": "" },
     { "key": "applicationCode", "value": "gatekeeper" },
     { "key": "appClientId", "value": "postman" },
+    { "key": "roleRequestId", "value": "" },
     { "key": "refreshToken", "value": "" }
   ],
   "item": [
@@ -316,6 +317,20 @@
           }
         },
         {
+          "name": "Change application roles",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"defaultRole\": \"PLAYER\",\n  \"automaticAccess\": false,\n  \"requestableRoles\": [\"ORGANIZER\"],\n  \"version\": 0\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationCode}}/roles",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications", "{{applicationCode}}", "roles"]
+            },
+            "description": "How users get roles; replaces the three settings. defaultRole: the role of a new user who logs in (null: an admin grants every access). automaticAccess: true gives it at once, false creates a request that waits for an admin. requestableRoles: the roles users may ask for. Send the version you read. Refused for gatekeeper (422 application.gatekeeperRoles)."
+          }
+        },
+        {
           "name": "Close / reopen application",
           "request": {
             "method": "PATCH",
@@ -327,6 +342,44 @@
               "path": ["applications", "{{applicationCode}}", "active"]
             },
             "description": "Soft delete: a closed application's clients get no tokens; grants are kept. gatekeeper can't be closed (422 application.gatekeeperRequired)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Role requests",
+      "description": "Admin API: the roles users ask for. Needs ADMIN on gatekeeper. Uses the collection variable roleRequestId.",
+      "item": [
+        {
+          "name": "List role requests",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/role-requests?status=PENDING&page=0&size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["role-requests"],
+              "query": [
+                { "key": "status", "value": "PENDING" },
+                { "key": "application", "value": "tetrapod", "disabled": true },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "20" }
+              ]
+            },
+            "description": "Paged. Filters (optional): status (PENDING, APPROVED, REJECTED), application (its code). By default the ones waiting first, the oldest first."
+          }
+        },
+        {
+          "name": "Approve / reject role request",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"approved\": true,\n  \"version\": 0\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/role-requests/{{roleRequestId}}/approved",
+              "host": ["{{baseUrl}}"],
+              "path": ["role-requests", "{{roleRequestId}}", "approved"]
+            },
+            "description": "true adds the role to the ones the user has; false rejects it. A rejected request can be approved later; an approved one is final (422 roleRequest.approved). Send the version you read."
           }
         }
       ]

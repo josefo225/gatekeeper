@@ -26,9 +26,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import java.util.UUID;
-import java.util.Optional;
 import java.util.List;
-import java.util.ArrayList;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -71,7 +69,6 @@ import com.shk.gatekeeper.controller.page.AccessPendingController;
 import com.shk.gatekeeper.mapper.UserMapper;
 import com.shk.gatekeeper.repository.UserRepository;
 import com.shk.gatekeeper.service.AccessService;
-import com.shk.gatekeeper.service.AccessService.ClientAccess;
 import com.shk.gatekeeper.service.TokenClaimsCustomizer;
 import com.shk.gatekeeper.service.UserService;
 
@@ -278,8 +275,7 @@ class AuthorizationServerConfigTest {
 	void aLoggedInUserWithAccessGetsACode() throws Exception {
 		RegisteredClient postman = postmanClient();
 		when(registeredClientRepository.findByClientId("postman")).thenReturn(postman);
-		when(accessService.findAccess(USER_ID, postman.getId()))
-				.thenReturn(Optional.of(new ClientAccess("gatekeeper", new ArrayList<>(List.of("ADMIN")))));
+		when(accessService.enter(USER_ID, postman.getId())).thenReturn(true);
 
 		mockMvc.perform(get(AUTHORIZE + PKCE).with(user(USER_ID.toString())).accept(MediaType.TEXT_HTML))
 				.andExpect(status().isFound())
@@ -291,7 +287,7 @@ class AuthorizationServerConfigTest {
 	void aLoggedInUserWithoutAccessGoesToTheWaitingPageInsteadOfGettingACode() throws Exception {
 		RegisteredClient postman = postmanClient();
 		when(registeredClientRepository.findByClientId("postman")).thenReturn(postman);
-		when(accessService.findAccess(USER_ID, postman.getId())).thenReturn(Optional.empty());
+		when(accessService.enter(USER_ID, postman.getId())).thenReturn(false);
 
 		mockMvc.perform(get(AUTHORIZE + PKCE).with(user(USER_ID.toString())).accept(MediaType.TEXT_HTML))
 				.andExpect(status().isFound())
@@ -306,7 +302,7 @@ class AuthorizationServerConfigTest {
 		mockMvc.perform(get(AUTHORIZE + PKCE).with(user(USER_ID.toString())).accept(MediaType.TEXT_HTML))
 				.andExpect(status().isFound())
 				.andExpect(redirectedUrl("/change-password"));
-		verify(accessService, never()).findAccess(any(), any());
+		verify(accessService, never()).enter(any(), any());
 	}
 
 	@Test

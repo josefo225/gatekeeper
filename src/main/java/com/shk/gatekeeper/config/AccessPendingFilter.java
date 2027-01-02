@@ -24,9 +24,12 @@ import jakarta.servlet.http.HttpServletResponse;
  * Sends a logged-in user who has no access to the client's application to the "waiting for
  * access" page, instead of letting the authorization endpoint send them back to the app with
  * a code (Spring's endpoint can only answer the app with an error, never show our own page).
+ * This is also where a new user enters an application with a default role: {@link AccessService}
+ * gives them the access, or asks an admin for it. The application comes from the registered client
+ * and the role from the database, never from the request.
  * <p>
- * Only a convenience: the security check is when tokens are issued
- * ({@code TokenClaimsCustomizer}). Everything else passes through to Spring unchanged: users
+ * Not the security check, which is when tokens are issued
+ * ({@code TokenClaimsCustomizer}; it never gives access). Everything else passes through to Spring unchanged: users
  * not logged in yet (they go to the login page and come back here), unknown clients and
  * clients without an application (Spring and the token endpoint answer those). It only ever
  * redirects to gatekeeper's own page.
@@ -72,7 +75,7 @@ public class AccessPendingFilter extends OncePerRequestFilter {
 		}
 		try {
 			UUID userId = UUID.fromString(authentication.getName());
-			return accessService.findAccess(userId, client.getId()).isEmpty();
+			return !accessService.enter(userId, client.getId());
 		} catch (IllegalArgumentException | OAuth2AuthenticationException e) {
 			// Not one of our users, or a client without an application: Spring decides.
 			return false;

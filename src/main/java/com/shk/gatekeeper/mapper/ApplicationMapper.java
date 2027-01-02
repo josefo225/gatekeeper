@@ -19,12 +19,18 @@ public interface ApplicationMapper {
 	ApplicationSummaryResponse toSummary(Application application);
 
 	@Mapping(target = "active", ignore = true)
+	@Mapping(target = "defaultRole", ignore = true)
+	@Mapping(target = "automaticAccess", ignore = true)
+	@Mapping(target = "requestableRoles", ignore = true)
 	@Mapping(target = "version", ignore = true)
 	Application toEntity(ApplicationCreateRequest request);
 
-	/** Only the name: the code never changes. */
+	/** Only the name: the code never changes, and the roles have their own request. */
 	@Mapping(target = "code", ignore = true)
 	@Mapping(target = "active", ignore = true)
+	@Mapping(target = "defaultRole", ignore = true)
+	@Mapping(target = "automaticAccess", ignore = true)
+	@Mapping(target = "requestableRoles", ignore = true)
 	@Mapping(target = "version", ignore = true)
 	void update(ApplicationUpdateRequest request, @MappingTarget Application application);
 }

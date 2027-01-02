@@ -1,5 +1,5 @@
 /*
- * gatekeeper's pages (login, signup, change password, waiting for access, home).
+ * gatekeeper's pages (login, signup, change password, waiting for access, ask for a role, home).
  * The same look as the admin UI: its dark theme's design tokens, kept in step by hand with
  * gatekeeper-ui's src/index.css (separate repositories, so copied rather than shared).
  * Dark only: these pages have no script for a theme switch. Every text/background pair meets
@@ -110,7 +110,8 @@ label {
 	font-weight: 500;
 }
 
-input {
+input,
+textarea {
 	width: 100%;
 	margin-top: var(--space-1);
 	padding: 0.55rem 0.75rem;
@@ -121,7 +122,12 @@ input {
 	font: inherit;
 }
 
-input:hover {
+textarea {
+	resize: vertical;
+}
+
+input:hover,
+textarea:hover {
 	border-color: var(--color-primary);
 }
 

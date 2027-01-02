@@ -111,9 +111,26 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
   that application (e.g. `["USER"]`). No grant = no access. Role names are free text: each
   app decides what they mean. gatekeeper itself only checks `ADMIN` on the `gatekeeper`
   application. No fixed role catalog and no fine-grained permissions for now.
-- **Signup:** open on the signup page, but a new user has **no access** to any app until an
-  admin grants it. Logging in to an app without access shows a "waiting for access" page,
+- **Signup:** open on the signup page, but a new user has **no access** to any app. Logging in to
+  an app without access shows a "waiting for access" page,
   not an error. The admin API can list users without access to approve them.
+- **Automatic access and role requests:** each application has a `default_role`, an
+  `automatic_access` switch and its `requestable_roles` (all off by default: an admin grants every
+  access by hand). At the login (`AccessPendingFilter` → `AccessService.enter`) a user with nothing in
+  an application with a default role gets it (switch on) or a `role_request` for it (switch off).
+  Rules that must stay true:
+  - A role is **never** taken from the request: the link and the form of `/request-role` only say
+    what is asked for, and count only if it is in the application's list. Only an admin approves.
+  - Issuing or refreshing a token never gives access (`findAccess` only reads).
+  - Nobody who was rejected or removed gets in alone: an answered request is remembered
+    (`to_enter`: also when the application's roles change later), and revoking in an application with a default role
+    keeps the `user_access` row with no roles.
+    **A grant without roles is no access.**
+  - The `gatekeeper` application never has these settings (an automatic `ADMIN` would give every
+    new user the admin API).
+  - One request per user, application and role; approved is final, rejected can be approved later.
+    Whoever gives a role closes its request. The page shows waiting and rejected with the same
+    text (the owner's choice). The user's text (`reason`) is never logged.
   An admin can also create a user (`POST /api/v1/users`) with a temporary password and
   `password_change_required`, also without access; it reports a taken email
   (`user.emailTaken`), which signup never does.
@@ -274,7 +291,9 @@ Built on **Spring Authorization Server** (OAuth 2.1 / OpenID Connect).
 - **Tables:** `user_account` (the `User` entity: `user` is reserved in PostgreSQL),
   `application`, `application_client` (links each Spring registered client to its
   application) and `user_access` (one row per user and application; roles in a `TEXT[]`
-  column, mapped as `List<String>`, always replaced as a whole list; revoking deletes the row).
+  column, mapped as `List<String>`, always replaced as a whole list; revoking deletes the row, or
+  empties its roles in an application with a default role) and `role_request` (the roles users ask
+  for; one row per user, application and role).
 - Locally, PostgreSQL runs in Docker via `compose.yaml` (own container, bound to
   `127.0.0.1:5433`, so it doesn't clash with mybudget's on `5432`). `compose.yaml` runs the
   script **only when the data volume is empty**: give every change to `script.sql` as a

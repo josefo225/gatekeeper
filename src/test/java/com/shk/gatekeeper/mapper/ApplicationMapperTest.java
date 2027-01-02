@@ -2,6 +2,8 @@ package com.shk.gatekeeper.mapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import com.shk.gatekeeper.dto.request.ApplicationCreateRequest;
@@ -20,6 +22,9 @@ class ApplicationMapperTest {
 		assertThat(response.code()).isEqualTo("mybudget");
 		assertThat(response.name()).isEqualTo("My Budget");
 		assertThat(response.active()).isFalse();
+		assertThat(response.defaultRole()).isEqualTo("USER");
+		assertThat(response.automaticAccess()).isTrue();
+		assertThat(response.requestableRoles()).containsExactly("OWNER");
 		assertThat(response.version()).isEqualTo(4);
 		assertThat(mapper.toSummary(application()).code()).isEqualTo("mybudget");
 	}
@@ -31,6 +36,9 @@ class ApplicationMapperTest {
 		assertThat(application.getCode()).isEqualTo("mybudget");
 		assertThat(application.getName()).isEqualTo("My Budget");
 		assertThat(application.isActive()).isTrue();
+		assertThat(application.getDefaultRole()).isNull();
+		assertThat(application.isAutomaticAccess()).isFalse();
+		assertThat(application.getRequestableRoles()).isEmpty();
 		assertThat(application.getVersion()).isZero();
 		assertThat(application.getId()).isNull();
 	}
@@ -45,6 +53,10 @@ class ApplicationMapperTest {
 		assertThat(application.getCode()).isEqualTo("mybudget");
 		assertThat(application.getVersion()).isEqualTo(4);
 		assertThat(application.isActive()).isFalse();
+		// A rename (the admin UI only sends the name) never clears how users get roles.
+		assertThat(application.getDefaultRole()).isEqualTo("USER");
+		assertThat(application.isAutomaticAccess()).isTrue();
+		assertThat(application.getRequestableRoles()).containsExactly("OWNER");
 	}
 
 	private static Application application() {
@@ -52,6 +64,9 @@ class ApplicationMapperTest {
 		application.setCode("mybudget");
 		application.setName("My Budget");
 		application.setActive(false);
+		application.setDefaultRole("USER");
+		application.setAutomaticAccess(true);
+		application.setRequestableRoles(List.of("OWNER"));
 		application.setVersion(4);
 		return application;
 	}

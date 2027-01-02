@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.shk.gatekeeper.dto.request.ApplicationActiveRequest;
 import com.shk.gatekeeper.dto.request.ApplicationCreateRequest;
+import com.shk.gatekeeper.dto.request.ApplicationRolesRequest;
 import com.shk.gatekeeper.dto.request.ApplicationUpdateRequest;
 import com.shk.gatekeeper.dto.response.ApplicationResponse;
 import com.shk.gatekeeper.service.ApplicationService;
@@ -54,6 +55,12 @@ public class ApplicationController {
 	@PutMapping("/{code}")
 	public ApplicationResponse update(@PathVariable String code, @Valid @RequestBody ApplicationUpdateRequest request) {
 		return applicationService.update(code, request);
+	}
+
+	/** The default role, the automatic access and the roles users may ask for. */
+	@PutMapping("/{code}/roles")
+	public ApplicationResponse updateRoles(@PathVariable String code, @Valid @RequestBody ApplicationRolesRequest request) {
+		return applicationService.updateRoles(code, request);
 	}
 
 	@PatchMapping("/{code}/active")

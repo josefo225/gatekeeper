@@ -127,10 +127,29 @@ also holds everything required before exposing it (security and the deployment g
       (email, name and a temporary password, with `password_change_required`; no access until
       granted) and edit a user's name and email (with version; email unique, stored lower
       case). Needed by the Admin UI.
-- [ ] **Admin UI:** a small web app in its own repository (a client of the `gatekeeper`
+- [x] **Admin UI:** a small web app in its own repository (a client of the `gatekeeper`
         application, logging in through gatekeeper's login page) for the admin API: users,
         grants and roles, password resets, applications and clients. Until then the admin
         API is used from Postman with the authorization code flow.
+- [x] **Automatic access and role requests:** needed by `tetrapod` (the Commander tournaments app), where
+      many players sign up just before a tournament. It must be ready before tetrapod is published.
+      - **Automatic access:** an application can have a role that is given alone. A user who logs in to that
+        application for the first time gets access with it (`PLAYER` in tetrapod) and never sees "waiting for
+        access". Off by default: the other applications continue as today.
+      - **Role requests:** an application can have roles that a user may ask for (`ORGANIZER` in tetrapod). The
+        app only has a link to gatekeeper, where the user asks for the role. The admin API lists the requests, and
+        an admin approves or rejects each one. Approving adds the role and keeps the ones the user had.
+      - Includes the local CORS for tetrapod's web app, `http://localhost:5176`, like myhealth's.
+      - It changes the rule "a new user has no access until an admin grants it": update `CLAUDE.md`
+        and `INTEGRATION.md`.
+      - Decided: an application has a default role, a switch (automatic access) and the roles to ask for. With the
+        switch on, a new user gets the default role at the login; with it off, the login creates a request for it
+        and the user waits for an admin. The switch can change at any time. `gatekeeper` never has any of them.
+      - Decided: the page (`/request-role`) has an optional text for the admin. One request per user and role: a
+        rejected user can't ask again and sees the same text as one who waits, but an admin can approve it later.
+      - Decided: in an application with a default role, revoking keeps the grant without roles, and an admin's
+        answer is remembered, so nobody who was rejected or removed gets in alone.
+      - No notices by email: the admin looks at the list. The admin's pages are a feature of `gatekeeper-ui`.
 
 ## Phase 2 — extras
 
@@ -187,6 +206,12 @@ Not needed for the goal; done after gatekeeper is live, in any order the owner c
       table of previous refresh token hashes (Spring's tables get no new columns).
 - [ ] **Signing key rotation:** publish a new key next to the old one in `/oauth2/jwks`, sign
       with the new one, remove the old one once every token it signed has expired.
+- [ ] **Safer settings:** two small fixes that myhealth-be already has (`compose.yaml` and `application.properties`).
+      - **The database's health check:** with an empty database, it passes while `script.sql` is still running, so
+        the app can start without its tables. Add `-h localhost` to `pg_isready`.
+      - **Database errors in the logs:** they can include the values of the row, which are private (an email, for
+        example). Set `logServerErrorDetail=false` in the connection
+        (`spring.datasource.hikari.data-source-properties.logServerErrorDetail=false`).
 - [x] **Pages style:** the login, signup, change password, waiting for access and home pages
       get the admin UI's look (gatekeeper-ui): its dark theme's design tokens (purple as the
       main color), the gate icon and name above the card, icons in the success and error

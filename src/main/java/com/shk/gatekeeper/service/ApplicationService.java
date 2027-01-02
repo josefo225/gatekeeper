@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.shk.gatekeeper.config.CurrentUser;
 import com.shk.gatekeeper.dto.request.ApplicationActiveRequest;
 import com.shk.gatekeeper.dto.request.ApplicationCreateRequest;
+import com.shk.gatekeeper.dto.request.ApplicationRolesRequest;
 import com.shk.gatekeeper.dto.request.ApplicationUpdateRequest;
 import com.shk.gatekeeper.dto.response.ApplicationResponse;
 import com.shk.gatekeeper.entity.Application;
@@ -23,7 +24,7 @@ import com.shk.gatekeeper.mapper.ApplicationMapper;
 import com.shk.gatekeeper.repository.ApplicationRepository;
 
 /**
- * The admin API's applications: list, create, rename, close and reopen. An application's
+ * The admin API's applications: list, create, rename, set how users get roles, close and reopen. An application's
  * {@code code} never changes (apps check it as the tokens' {@code aud}). Closing an application
  * stops its clients from getting tokens ({@link AccessService}); its grants are kept.
  */
@@ -73,6 +74,33 @@ public class ApplicationService {
 		applicationMapper.update(request, application);
 		applicationRepository.saveAndFlush(application);
 		log.info("Application updated: code={}, by={}", code, actor());
+		return applicationMapper.toResponse(application);
+	}
+
+	/**
+	 * Replaces how users get roles in an application: its default role, the automatic access and
+	 * the roles users may ask for ({@link AccessService} and {@link RoleRequestService} apply
+	 * them). Never for {@code gatekeeper}: its roles protect every application, so a mistake here
+	 * could make every new user an admin.
+	 */
+	@Transactional
+	public ApplicationResponse updateRoles(String code, ApplicationRolesRequest request) {
+		Application application = find(code);
+		checkVersion(application, request.version());
+		if (AccessService.GATEKEEPER_APPLICATION.equals(code)) {
+			throw new BusinessRuleException("application.gatekeeperRoles",
+					"The gatekeeper application's roles are only granted by an admin.", Map.of());
+		}
+		if (request.automaticAccess() && request.defaultRole() == null) {
+			throw new BusinessRuleException("application.defaultRoleRequired",
+					"Automatic access needs a default role.", Map.of());
+		}
+		application.setDefaultRole(request.defaultRole());
+		application.setAutomaticAccess(request.automaticAccess());
+		application.setRequestableRoles(AccessService.normalizeRoles(request.requestableRoles()));
+		applicationRepository.saveAndFlush(application);
+		log.info("Application roles changed: code={}, defaultRole={}, automaticAccess={}, requestableRoles={}, by={}", code,
+				application.getDefaultRole(), application.isAutomaticAccess(), application.getRequestableRoles(), actor());
 		return applicationMapper.toResponse(application);
 	}
 

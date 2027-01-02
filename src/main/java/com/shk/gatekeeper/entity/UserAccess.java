@@ -25,7 +25,9 @@ import jakarta.persistence.Version;
 
 /**
  * A user's access (grant) to one application, with their role names there. No row means no
- * access: revoking deletes the row. The user and the application never change.
+ * access, and neither does a row without roles: revoking deletes the row, or empties its roles
+ * in an application with a default role (see {@code AccessService}). The user and the
+ * application never change.
  */
 @Entity
 @Table(name = "user_access")
